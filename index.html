@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#07090f">
+<meta name="description" content="60 秒投篮机：滑动投篮的 Three.js 小游戏，自写物理、篮筐碰撞和手感反馈。">
+<title>60 秒投篮机 · Hoop Rush</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏀</text></svg>">
+<style>
+/* 外壳样式：9:16 竖屏舞台 + 菜单浮层 */
+:root { --bg: #07090f; --acc: #ff7a2f; --ink: #fff; --dim: rgba(255,255,255,.66); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
+body { display: flex; align-items: center; justify-content: center; }
+
+#stage { position: relative; container-type: size;
+  width: min(100vw, 100dvh * 9 / 16); height: min(100dvh, 100vw * 16 / 9); }
+#out { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#out:active { cursor: grabbing; }
+
+/* 右上角小按钮 */
+#chrome { position: absolute; top: 2.2cqh; right: 3cqw; display: flex; gap: 2cqw; z-index: 5; }
+#chrome button { width: 10cqw; height: 10cqw; border-radius: 50%; border: 1px solid rgba(255,255,255,.22);
+  background: rgba(10,14,24,.55); color: #fff; font-size: 4.6cqw; cursor: pointer; display: grid; place-items: center;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#chrome button:hover { border-color: var(--acc); }
+body:not(.playing) #pauseBtn { display: none; }
+
+/* 浮层：开始 / 暂停 / 结束 */
+.overlay { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+  background: rgba(5,8,16,.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+.overlay.show { opacity: 1; pointer-events: auto; }
+.card { width: 84cqw; text-align: center; transform: translateY(2cqh) scale(.97); transition: transform .35s cubic-bezier(.2,.9,.3,1.2); }
+.overlay.show .card { transform: none; }
+.tag { display: inline-block; padding: .6cqh 3cqw; border-radius: 99px; background: var(--acc); color: #160a03;
+  font-weight: 900; font-size: 3.4cqw; letter-spacing: .05em; }
+.card h1 { margin: 2cqh 0 0; font-size: 13cqw; font-weight: 900; line-height: 1.05; letter-spacing: .02em; }
+.card .en { margin: .6cqh 0 0; color: var(--dim); font-size: 3.6cqw; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
+.how { list-style: none; padding: 0; margin: 4cqh 0 0; text-align: left; display: grid; gap: 1.4cqh; }
+.how li { display: flex; gap: 3cqw; align-items: flex-start; font-size: 3.9cqw; line-height: 1.45;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 3.5cqw; padding: 1.4cqh 3.5cqw; }
+.how li b { color: var(--acc); }
+.how li small { display: block; color: var(--dim); font-size: 3.1cqw; }
+.how .ic { font-size: 5.4cqw; line-height: 1.2; }
+.primary { margin-top: 4.5cqh; width: 100%; padding: 2.2cqh 0; border: 0; border-radius: 99px; cursor: pointer;
+  background: var(--acc); color: #160a03; font: 900 5.6cqw/1 inherit; letter-spacing: .1em;
+  box-shadow: 0 1cqh 4cqh color-mix(in srgb, var(--acc) 45%, transparent); transition: transform .12s; }
+.primary:active { transform: scale(.97); }
+.ghost { margin-top: 1.6cqh; width: 100%; padding: 1.8cqh 0; border-radius: 99px; cursor: pointer;
+  background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.3); font: 700 4.2cqw/1 inherit; }
+.best { margin: 2.4cqh 0 0; color: var(--dim); font-size: 3.6cqw; }
+.best b { color: #ffd24a; font-size: 4.4cqw; }
+
+.big { margin: 1cqh 0 0; font-size: 24cqw; font-weight: 900; line-height: 1; color: #fff;
+  text-shadow: 0 0 6cqw color-mix(in srgb, var(--acc) 70%, transparent); }
+.newbest { display: none; margin-top: 1cqh; color: #ffd24a; font-weight: 900; font-size: 4.4cqw; }
+.newbest.on { display: block; animation: pop .5s cubic-bezier(.2,.9,.3,1.4); }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2cqw; margin-top: 3.5cqh; }
+.stats div { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 3cqw; padding: 1.6cqh 0; }
+.stats b { display: block; font-size: 6.4cqw; font-weight: 900; }
+.stats span { color: var(--dim); font-size: 3.1cqw; }
+
+@media (prefers-reduced-motion: reduce) { .overlay, .card { transition: none; } .newbest.on { animation: none; } }
+</style>
+<style>:root { --acc: #ff7a2f; }</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="stage">
+  <canvas id="out"></canvas>
+
+  <div id="menu" class="overlay show">
+    <div class="card">
+      <span class="tag">游戏拆解 · 可玩版</span>
+      <h1>60 秒投篮机</h1>
+      <p class="en">Hoop Rush</p>
+      <ul class="how">
+        <li><span class="ic">👆</span><span>按住<b>向上滑动</b>，滑进<b>绿色松手区</b>就松手：方向定角度，长度定力度<small>Swipe up and let go inside the green zone.</small></span></li>
+        <li><span class="ic">🎯</span><span>进球 2 分，<b>空心 +1</b>，连进 3 球变<b>火球</b>得分翻倍<small>Swish +1. 3 in a row = fireball, double points.</small></span></li>
+        <li><span class="ic">📈</span><span>每 10 秒变难：篮筐会动、起风、篮筐变小<small>Every 10s: moving hoop, wind, smaller rim.</small></span></li>
+      </ul>
+      <button class="primary" id="startBtn">开始 START</button>
+      <p class="best">最高分 BEST <b id="bestMenu">0</b></p>
+    </div>
+  </div>
+
+  <div id="paused" class="overlay">
+    <div class="card">
+      <h1>暂停</h1><p class="en">Paused</p>
+      <button class="primary" id="resumeBtn">继续 RESUME</button>
+      <button class="ghost" id="quitBtn">回到菜单 Menu</button>
+    </div>
+  </div>
+
+  <div id="over" class="overlay">
+    <div class="card">
+      <span class="tag">时间到 · TIME UP</span>
+      <div class="big" id="finalScore">0</div>
+      <div class="newbest" id="newBest">新纪录！NEW BEST</div>
+      <div class="stats">
+        <div><b id="stMakes">0/0</b><span>命中 Makes</span></div>
+        <div><b id="stSwish">0</b><span>空心 Swish</span></div>
+        <div><b id="stCombo">0</b><span>最高连击 Combo</span></div>
+      </div>
+      <button class="primary" id="againBtn">再来一局 AGAIN</button>
+      <p class="best">最高分 BEST <b id="bestOver">0</b></p>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+// 外壳：画质、最高分、浮层切换、静音 / 暂停按钮、切后台自动暂停
+const MOBILE = matchMedia('(pointer: coarse)').matches;
+
+// 渲染分辨率系数：逻辑画布永远是 1080×1920，实际像素按屏幕大小缩放
+function quality() {
+  const h = Math.min(innerHeight, innerWidth * 16 / 9);
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  let q = Math.max(0.45, Math.min(1, h * dpr / 1920));
+  if (MOBILE) q = Math.min(q, 0.7);
+  const forced = +new URLSearchParams(location.search).get('q');
+  if (forced > 0) q = Math.min(1, forced);
+  return Math.round(q * 100) / 100;
+}
+
+const best = {
+  get(k) { try { return +localStorage.getItem('gd:' + k) || 0; } catch { return 0; } },
+  set(k, v) { try { localStorage.setItem('gd:' + k, String(v)); } catch { /* 隐私模式 */ } },
+};
+
+function show(id) {
+  document.querySelectorAll('.overlay').forEach(o => { o.classList.toggle('show', o.id === id); o.inert = o.id !== id; });
+  document.body.classList.toggle('playing', !id);
+}
+
+// 右上角：静音 + 暂停。回调由各游戏自己实现
+function chrome({ onMute, onPause, canPause }) {
+  const wrap = document.createElement('div');
+  wrap.id = 'chrome';
+  wrap.innerHTML = '<button id="pauseBtn" aria-label="暂停 Pause">⏸</button><button id="muteBtn" aria-label="静音 Mute">🔊</button>';
+  document.getElementById('stage').appendChild(wrap);
+  let muted = false;
+  try { muted = localStorage.getItem('gd:muted') === '1'; } catch {}
+  const mb = wrap.querySelector('#muteBtn');
+  const apply = () => { mb.textContent = muted ? '🔇' : '🔊'; onMute(muted); };
+  mb.addEventListener('click', e => { e.stopPropagation(); muted = !muted; try { localStorage.setItem('gd:muted', muted ? '1' : '0'); } catch {} apply(); });
+  wrap.querySelector('#pauseBtn').addEventListener('click', e => { e.stopPropagation(); onPause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && canPause()) onPause(); });
+  apply();
+  return { get muted() { return muted; } };
+}
+
+// ───────────────────────── 常量 ─────────────────────────
+const W = 1080, H = 1920;
+const G = 9.8, BR = 0.12, RIM_T = 0.012, RIM_R0 = 0.2286, RIM_SMALL = 0.185;
+const BOARD_OFF = 0.38;                 // 篮筐中心到篮板正面的距离
+const HOOP0 = { x: 0, y: 3.05, z: -5 };
+const P0 = { x: 0, y: 1.3, z: -0.6 };   // 出手点（罚球线）
+const WIND = 1.4;                       // 风力加速度 m/s²
+const L0 = 520;                         // “完美”拖动长度（像素）
+const FONT = '-apple-system, "PingFang SC", "Helvetica Neue", sans-serif';
+
+// ───────────────────────── 物理（与渲染无关，可无头模拟）─────────────────────────
+function physStep(b, env, dt, ev) {
+  const py = b.y;
+  b.vx += env.wind * dt; b.vy -= G * dt;
+  b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+  let hx = b.x - env.cx, hz = b.z - env.cz, hd = Math.hypot(hx, hz);
+
+  // 网：网兜会把水平速度基本吃掉，穿网后球接近垂直落下
+  if (b.y < env.cy && b.y > env.cy - 0.45 && hd < env.R) {
+    const d = Math.exp(-28 * dt);
+    b.vx *= d; b.vz *= d; b.vy *= Math.exp(-1.6 * dt);
+    b.vx -= hx * 14 * dt; b.vz -= hz * 14 * dt;
+    b.inNet = true;
+  }
+  // 刚出网兜：残余水平速度再压一下
+  if (b.inNet && b.y <= env.cy - 0.45 && b.y > env.cy - 1.2) { const d2 = Math.exp(-12 * dt); b.vx *= d2; b.vz *= d2; }
+
+  // 篮筐：圆环上离球心最近的点
+  {
+    const ux = hd > 1e-6 ? hx / hd : 1, uz = hd > 1e-6 ? hz / hd : 0;
+    const qx = env.cx + ux * env.R, qy = env.cy, qz = env.cz + uz * env.R;
+    const dx = b.x - qx, dy = b.y - qy, dz = b.z - qz;
+    const dist = Math.hypot(dx, dy, dz), min = BR + RIM_T;
+    if (dist < min && dist > 1e-6) {
+      const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+      b.x = qx + nx * min; b.y = qy + ny * min; b.z = qz + nz * min;
+      const vn = b.vx * nx + b.vy * ny + b.vz * nz;
+      if (vn < 0) {
+        const e = 0.55;
+        b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; b.vz -= (1 + e) * vn * nz;
+        const vn2 = b.vx * nx + b.vy * ny + b.vz * nz;
+        const tx = b.vx - vn2 * nx, ty = b.vy - vn2 * ny, tz = b.vz - vn2 * nz;
+        b.vx = vn2 * nx + tx * 0.85; b.vy = vn2 * ny + ty * 0.85; b.vz = vn2 * nz + tz * 0.85;
+        if (vn < -0.25) ev.push({ type: 'rim', s: -vn });
+      }
+    }
+  }
+
+  // 篮板：正面一块平板
+  const Bz = env.cz - BOARD_OFF;
+  if (b.z < Bz + BR && b.z > Bz - 0.05 && Math.abs(b.x - env.cx) < 0.915 &&
+      b.y > env.cy - 0.15 - BR * 0.5 && b.y < env.cy + 0.92 + BR * 0.5) {
+    b.z = Bz + BR;
+    if (b.vz < 0) {
+      const s = -b.vz;
+      b.vz = s * 0.55; b.vx *= 0.88; b.vy *= 0.9;
+      if (s > 0.3) ev.push({ type: 'board', s });
+    }
+  }
+
+  // 地板
+  if (b.y < BR) {
+    b.y = BR;
+    if (b.vy < 0) {
+      const s = -b.vy;
+      if (s > 0.5) { b.vy = s * 0.7; b.vx *= 0.88; b.vz *= 0.88; ev.push({ type: 'floor', s }); }
+      else b.vy = 0;
+    }
+    b.vx *= Math.exp(-0.9 * dt); b.vz *= Math.exp(-0.9 * dt);
+  }
+
+  // 得分感应区：只认“从上往下”穿过
+  hx = b.x - env.cx; hz = b.z - env.cz; hd = Math.hypot(hx, hz);
+  const sy = env.cy - 0.1;
+  if (hd < env.R - 0.02) {
+    if (py >= sy && b.y < sy) ev.push({ type: 'score' });
+    else if (py < sy && b.y >= sy) ev.push({ type: 'up' });
+  }
+}
+
+function simulate(v, env, from = P0, maxT = 3.2) {
+  const b = { x: from.x, y: from.y, z: from.z, vx: v.x, vy: v.y, vz: v.z };
+  const r = { scored: false, rim: 0, board: 0, first: null };
+  const dt = 1 / 240;
+  env = { ...env };
+  for (let t = 0; t < maxT; t += dt) {
+    const ev = [];
+    if (env.phase0 != null) env.cx = hoopX(env.phase0 + t);
+    physStep(b, env, dt, ev);
+    for (const e of ev) {
+      if (e.type === 'rim') { r.rim++; r.first ??= 'rim'; }
+      if (e.type === 'board') { r.board++; r.first ??= 'board'; }
+      if (e.type === 'score') r.scored = true;
+      if (e.type === 'floor') return r;
+    }
+  }
+  return r;
+}
+
+// 给定目标点和飞行时间，反解初速度（含风）
+const hoopX = ph => 0.95 * Math.sin(ph * 1.3);
+
+function aimV(from, to, T, wind = 0) {
+  return {
+    x: (to.x - from.x - 0.5 * wind * T * T) / T,
+    y: (to.y - from.y + 0.5 * G * T * T) / T,
+    z: (to.z - from.z) / T,
+  };
+}
+
+function aimSwish(env, from = P0) {
+  const Ts = [1.1, 1.05, 1.15, 1.0, 1.2, 0.95, 1.25, 1.3];
+  const off = [[0, 0], [0, 0.03], [0, -0.03], [0.04, 0], [-0.04, 0], [0, 0.06]];
+  let fallback = null;
+  for (const T of Ts) for (const [dy, dz] of off) {
+    const tx = env.phase0 != null ? hoopX(env.phase0 + T) : env.cx;
+    const v = aimV(from, { x: tx, y: env.cy + dy, z: env.cz + dz }, T, env.wind);
+    const r = simulate(v, env, from);
+    if (r.scored && r.rim === 0 && r.board === 0) return v;
+    if (r.scored && !fallback) fallback = v;
+  }
+  return fallback || aimV(from, { x: env.cx, y: env.cy, z: env.cz }, 1.1, env.wind);
+}
+// ───────────────────────── 音效（WebAudio 合成，可一起录进视频）─────────────────────────
+const Sound = {
+  ctx: null, master: null, dest: null, buf: null,
+  t0: null, capture: false, log: [],
+  now() { return this.t0 ?? this.ctx.currentTime; },
+  noiseBuf(c) {
+    const n = c.sampleRate * 1.2, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  },
+  init() {
+    if (this.ctx) { this.ctx.resume(); return; }
+    const c = this.ctx = new AudioContext();
+    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.9;
+    this.master.connect(c.destination);
+    this.buf = this.noiseBuf(c);
+  },
+  env(g, t, a, peak, dur) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  },
+  noise(type, f0, f1, q, peak, dur, a = 0.01) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = this.now();
+    const s = c.createBufferSource(); s.buffer = this.buf;
+    const f = c.createBiquadFilter(); f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = c.createGain(); this.env(g, t, a, peak, dur);
+    s.connect(f).connect(g).connect(this.master); s.start(t); s.stop(t + dur + 0.05);
+  },
+  tone(type, f0, f1, peak, dur, a = 0.005, delay = 0) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = this.now() + delay;
+    const o = c.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = c.createGain(); this.env(g, t, a, peak, dur);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + 0.05);
+  },
+  swish()  { this.noise('bandpass', 4200, 900, 1.2, 0.55, 0.38, 0.02); this.noise('highpass', 6000, 3000, 0.5, 0.12, 0.25, 0.01); },
+  whoosh() { this.noise('bandpass', 500, 1600, 2, 0.12, 0.22, 0.04); },
+  clank(s) { const p = Math.min(0.5, 0.12 + s * 0.06);
+    this.tone('triangle', 540, 520, p, 0.45); this.tone('sine', 1370, 1340, p * 0.6, 0.3); this.tone('square', 2210, 2200, p * 0.08, 0.15); },
+  thud(s)  { const p = Math.min(0.5, 0.1 + s * 0.05); this.noise('lowpass', 900, 200, 1, p, 0.16); this.tone('sine', 130, 70, p, 0.18); },
+  bounce(s){ const p = Math.min(0.6, 0.08 + s * 0.06); this.tone('sine', 150, 60, p, 0.16); this.noise('lowpass', 500, 150, 1, p * 0.6, 0.08); },
+  ding()   { this.tone('sine', 880, 880, 0.18, 0.35); this.tone('sine', 1320, 1320, 0.14, 0.4, 0.005, 0.08); this.tone('sine', 1760, 1760, 0.12, 0.5, 0.005, 0.16); },
+  buzzer() { this.tone('sawtooth', 196, 196, 0.16, 1.0, 0.01); this.tone('square', 233, 233, 0.08, 1.0, 0.01); },
+  pop()    { this.tone('sine', 600, 900, 0.15, 0.12); },
+};
+// ───────────────────────── 程序化贴图 ─────────────────────────
+function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+function ballTexture() {
+  const c = mk(1024, 512), g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 0, 512);
+  grd.addColorStop(0, '#e87530'); grd.addColorStop(1, '#c9581a');
+  g.fillStyle = grd; g.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 14000; i++) {
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,.09)' : 'rgba(255,215,170,.08)';
+    g.fillRect(Math.random() * 1024, Math.random() * 512, 2, 2);
+  }
+  g.strokeStyle = '#1c0e06'; g.lineWidth = 9; g.lineCap = 'round';
+  const seg = (a, b, c2, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.stroke(); };
+  seg(0, 256, 1024, 256); seg(256, 0, 256, 512); seg(768, 0, 768, 512);
+  for (const off of [0, 512, 1024]) for (const sgn of [1, -1]) {
+    g.beginPath();
+    for (let x = -256; x <= 256; x += 4) {
+      const y = 256 + sgn * 175 * Math.cos((x / 256) * Math.PI / 2);
+      x === -256 ? g.moveTo(off + x, y) : g.lineTo(off + x, y);
+    }
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+function floorTexture() {
+  const S = 2048, c = mk(S, S), g = c.getContext('2d');
+  const m = S / 24, X = x => (x + 12) * m, Z = z => (z + 17) * m;
+  g.fillStyle = '#b7743d'; g.fillRect(0, 0, S, S);
+  const pw = m * 0.14;
+  for (let x = 0, i = 0; x < S; x += pw, i++) {
+    const k = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+    g.fillStyle = `rgba(${k > 0 ? 255 : 60},${k > 0 ? 200 : 30},${k > 0 ? 140 : 10},${Math.abs(k) * 0.12})`;
+    g.fillRect(x, 0, pw, S);
+    g.fillStyle = 'rgba(60,30,10,.25)'; g.fillRect(x, 0, 1.5, S);
+    for (let y = (Math.abs(k) * 900) % 700; y < S; y += 520 + Math.abs(k) * 300) g.fillRect(x, y, pw, 1.5);
+  }
+  for (let i = 0; i < 30000; i++) {
+    g.fillStyle = `rgba(80,40,10,${Math.random() * 0.06})`;
+    g.fillRect(Math.random() * S, Math.random() * S, 1, 8 + Math.random() * 30);
+  }
+  // 禁区
+  g.fillStyle = 'rgba(155,38,28,.62)'; g.fillRect(X(-2.45), Z(-6.6), 4.9 * m, 5.8 * m);
+  g.strokeStyle = 'rgba(255,255,255,.92)'; g.lineWidth = 0.05 * m;
+  g.strokeRect(X(-2.45), Z(-6.6), 4.9 * m, 5.8 * m);
+  g.beginPath(); g.moveTo(X(-8), Z(-6.6)); g.lineTo(X(8), Z(-6.6)); g.stroke();
+  g.beginPath(); g.arc(X(0), Z(-0.8), 1.8 * m, 0, Math.PI); g.stroke();
+  g.setLineDash([0.3 * m, 0.3 * m]);
+  g.beginPath(); g.arc(X(0), Z(-0.8), 1.8 * m, Math.PI, Math.PI * 2); g.stroke();
+  g.setLineDash([]);
+  // 三分线
+  g.beginPath(); g.arc(X(0), Z(-5), 6.75 * m, 0, Math.PI); g.stroke();
+  g.beginPath(); g.moveTo(X(6.75), Z(-6.6)); g.lineTo(X(6.75), Z(-5)); g.moveTo(X(-6.75), Z(-6.6)); g.lineTo(X(-6.75), Z(-5)); g.stroke();
+  // 中圈一角
+  g.beginPath(); g.arc(X(0), Z(9.3), 1.8 * m, Math.PI, Math.PI * 2); g.stroke();
+  g.beginPath(); g.moveTo(X(-8), Z(9.3)); g.lineTo(X(8), Z(9.3)); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
+}
+
+function boardTexture() {
+  const c = mk(512, 300), g = c.getContext('2d');
+  g.fillStyle = 'rgba(225,238,255,.38)'; g.fillRect(0, 0, 512, 300);
+  g.strokeStyle = '#fff'; g.lineWidth = 14; g.strokeRect(7, 7, 498, 286);
+  g.strokeStyle = '#ff5a1f'; g.lineWidth = 9; g.strokeRect(256 - 83, 132, 166, 126);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function dotTexture() {
+  const c = mk(64, 64), g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.35, 'rgba(255,255,255,.6)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+const TEX = { ball: ballTexture(), floor: floorTexture(), board: boardTexture(), dot: dotTexture() };
+
+// ───────────────────────── 粒子 ─────────────────────────
+class Particles {
+  constructor(scene, n = 900) {
+    this.n = n; this.i = 0;
+    this.pos = new Float32Array(n * 3).fill(-999);
+    this.col = new Float32Array(n * 3);
+    this.base = new Float32Array(n * 3);
+    this.vel = new Float32Array(n * 3);
+    this.life = new Float32Array(n); this.max = new Float32Array(n); this.grav = new Float32Array(n);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    this.geo = geo;
+    this.points = new THREE.Points(geo, new THREE.PointsMaterial({
+      size: 0.075, map: TEX.dot, vertexColors: true, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: false,
+    }));
+    this.points.frustumCulled = false;
+    scene.add(this.points);
+  }
+  emit(p, count, o) {
+    for (let k = 0; k < count; k++) {
+      const i = this.i; this.i = (this.i + 1) % this.n;
+      const a = Math.random() * Math.PI * 2, s = o.speed * (0.35 + Math.random() * 0.65);
+      const up = o.up ?? 0.5;
+      this.pos[i * 3] = p.x + (Math.random() - .5) * (o.jitter || 0);
+      this.pos[i * 3 + 1] = p.y + (Math.random() - .5) * (o.jitter || 0);
+      this.pos[i * 3 + 2] = p.z + (Math.random() - .5) * (o.jitter || 0);
+      this.vel[i * 3] = Math.cos(a) * s; this.vel[i * 3 + 1] = s * up + (o.vy || 0) + Math.random() * s * up; this.vel[i * 3 + 2] = Math.sin(a) * s;
+      const c = o.colors[(Math.random() * o.colors.length) | 0];
+      this.base[i * 3] = c[0]; this.base[i * 3 + 1] = c[1]; this.base[i * 3 + 2] = c[2];
+      this.max[i] = this.life[i] = o.life * (0.6 + Math.random() * 0.4);
+      this.grav[i] = o.gravity ?? 6;
+    }
+  }
+  update(dt) {
+    for (let i = 0; i < this.n; i++) {
+      if (this.life[i] <= 0) continue;
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -999; this.col[i * 3] = this.col[i * 3 + 1] = this.col[i * 3 + 2] = 0; continue; }
+      this.vel[i * 3 + 1] -= this.grav[i] * dt;
+      const d = Math.exp(-1.5 * dt);
+      this.vel[i * 3] *= d; this.vel[i * 3 + 2] *= d;
+      this.pos[i * 3] += this.vel[i * 3] * dt; this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt; this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      const f = this.life[i] / this.max[i];
+      this.col[i * 3] = this.base[i * 3] * f; this.col[i * 3 + 1] = this.base[i * 3 + 1] * f; this.col[i * 3 + 2] = this.base[i * 3 + 2] * f;
+    }
+    this.geo.attributes.position.needsUpdate = true; this.geo.attributes.color.needsUpdate = true;
+  }
+  clear() { this.life.fill(0); this.pos.fill(-999); this.col.fill(0); this.update(0); }
+}
+
+// ───────────────────────── 渲染器 ─────────────────────────
+const glCanvas = mk(W, H);
+const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.setScissorTest(true);
+
+const out = document.getElementById('out');
+const ctx = out.getContext('2d');
+
+// ───────────────────────── 世界（一个完整场景；分屏时有两个）─────────────────────────
+// 机位：背后（默认）/ 侧面（看抛物线）/ 篮筐特写（看碰撞）
+const CAMS = {
+  back:  { pos: new THREE.Vector3(0, 1.8, 3.2),   look: new THREE.Vector3(0, 2.39, -4),  fov: 40, fovSplit: 38 },
+  side:  { pos: new THREE.Vector3(10.5, 2.6, -2.9),  look: new THREE.Vector3(0, 2.3, -2.9), fov: 55, fovSplit: 34 },
+  close: { pos: new THREE.Vector3(1.0, 3.75, -1.4), look: new THREE.Vector3(0, 3.2, -5.1), fov: 40, fovSplit: 30 },
+};
+const NO_JUICE = { net: false, shake: false, slowmo: false, particles: false, sound: false, popup: false, fire: false };
+const tmpV = new THREE.Vector3();
+
+class World {
+  constructor(juice, label) {
+    this.juice = juice; this.label = label;
+    const s = this.scene = new THREE.Scene();
+    s.background = new THREE.Color(0x0a0e18);
+    s.fog = new THREE.Fog(0x0a0e18, 13, 32);
+
+    this.camera = new THREE.PerspectiveCamera(50, W / H, 0.05, 120);
+    this.camBase = CAMS.back.pos.clone(); this.camLook = CAMS.back.look.clone(); this.camFov = 0;
+
+    s.add(new THREE.HemisphereLight(0xc4d6ff, 0x3a2614, 1.1));
+    const key = new THREE.DirectionalLight(0xffffff, 2.4);
+    key.position.set(3, 9, 3); key.target.position.set(0, 0, -4);
+    key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+    Object.assign(key.shadow.camera, { left: -6, right: 6, top: 8, bottom: -8, near: 1, far: 25 });
+    key.shadow.bias = -0.0005;
+    s.add(key, key.target);
+    const spot = new THREE.SpotLight(0xffe0bb, 90, 20, 0.45, 0.6, 2);
+    spot.position.set(0, 9.5, -2.5); spot.target.position.set(0, 2.6, -5);
+    s.add(spot, spot.target);
+
+    // 地板
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 24),
+      new THREE.MeshStandardMaterial({ map: TEX.floor, roughness: 0.5, metalness: 0 }));
+    this.floor.rotation.x = -Math.PI / 2; this.floor.position.set(0, 0, -5); this.floor.receiveShadow = true;
+    s.add(this.floor);
+
+    // 远处观众席光斑
+    {
+      const n = 160, p = new Float32Array(n * 3), c = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        p[i * 3] = (Math.random() - .5) * 34; p[i * 3 + 1] = 2 + Math.random() * 12; p[i * 3 + 2] = -18 - Math.random() * 10;
+        const w = Math.random(); c[i * 3] = 1; c[i * 3 + 1] = 0.6 + w * 0.3; c[i * 3 + 2] = 0.35 + w * 0.4;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      this.bokeh = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.9, map: TEX.dot, vertexColors: true, transparent: true,
+        opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      s.add(this.bokeh);
+    }
+
+    // 篮架（以篮筐中心为原点）
+    const hoop = this.hoop = new THREE.Group();
+    hoop.position.set(HOOP0.x, HOOP0.y, HOOP0.z);
+    s.add(hoop);
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.5, metalness: 0.6 });
+    const orange = new THREE.MeshStandardMaterial({ color: 0xff4a1c, roughness: 0.35, metalness: 0.5 });
+    this.board = new THREE.Mesh(new THREE.BoxGeometry(1.83, 1.07, 0.05),
+      new THREE.MeshStandardMaterial({ map: TEX.board, transparent: true, roughness: 0.15, metalness: 0.1 }));
+    this.board.position.set(0, 0.385, -BOARD_OFF - 0.025); this.board.castShadow = true;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 1.1), dark);
+    arm.position.set(0, 0.4, -BOARD_OFF - 0.05 - 0.55);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.6, 16), dark);
+    pole.position.set(0, -3.05 + 1.8, -BOARD_OFF - 1.15); pole.castShadow = true;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.6, 0.4), new THREE.MeshStandardMaterial({ color: 0x1d3a8a, roughness: 0.8 }));
+    pad.position.set(0, -3.05 + 0.8, -BOARD_OFF - 1.15);
+    this.rim = new THREE.Mesh(new THREE.BufferGeometry(), orange); this.rim.castShadow = true;
+    this.bracket = new THREE.Mesh(new THREE.BufferGeometry(), orange);
+    hoop.add(this.board, arm, pole, this.rim, this.bracket);
+    this.visuals = [this.board, arm, pole, this.rim, this.bracket];
+
+    // 网
+    this.netRows = 6; this.netSegs = 16;
+    const pairs = [];
+    const id = (r, i) => r * this.netSegs + ((i + this.netSegs) % this.netSegs);
+    for (let r = 0; r < this.netRows; r++) for (let i = 0; i < this.netSegs; i++) {
+      if (r % 2 === 0) { pairs.push(id(r, i), id(r + 1, i), id(r, i), id(r + 1, i - 1)); }
+      else { pairs.push(id(r, i), id(r + 1, i), id(r, i), id(r + 1, i + 1)); }
+    }
+    for (let i = 0; i < this.netSegs; i++) pairs.push(id(this.netRows, i), id(this.netRows, i + 1));
+    this.netPairs = pairs;
+    this.netVerts = new Float32Array((this.netRows + 1) * this.netSegs * 3);
+    this.netPos = new Float32Array(pairs.length * 3);
+    const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(this.netPos, 3));
+    this.net = new THREE.LineSegments(ng, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }));
+    this.net.frustumCulled = false;
+    hoop.add(this.net);
+    this.netT = 0; this.netSway = 0; this.netBulge = 0; this.swayDir = { x: 0, z: -1 };
+
+    // 碰撞体可视化（线框视图）
+    const cyan = 0x35e0ff;
+    this.debug = new THREE.Group(); this.debug.visible = false;
+    hoop.add(this.debug);
+    this.rimCols = new THREE.Group(); this.debug.add(this.rimCols);
+    const boardGeo = new THREE.BoxGeometry(1.83, 1.07, 0.05);
+    const boardCol = new THREE.LineSegments(new THREE.EdgesGeometry(boardGeo), new THREE.LineBasicMaterial({ color: cyan }));
+    boardCol.position.copy(this.board.position);
+    const boardFill = new THREE.Mesh(boardGeo, new THREE.MeshBasicMaterial({ color: cyan, transparent: true, opacity: 0.12, depthWrite: false }));
+    boardFill.position.copy(this.board.position);
+    this.debug.add(boardCol, boardFill);
+    this.sensorMat = new THREE.MeshBasicMaterial({ color: 0x3dff8a, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+    this.sensor = new THREE.Mesh(new THREE.BufferGeometry(), this.sensorMat);
+    this.sensor.position.y = -0.1;
+    this.debug.add(this.sensor);
+    this.grid = new THREE.GridHelper(24, 48, 0x2e7d8c, 0x1a3540);
+    this.grid.position.set(0, 0.003, -5); this.grid.visible = false;
+    s.add(this.grid);
+
+    // 球
+    this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BR, 48, 32),
+      new THREE.MeshStandardMaterial({ map: TEX.ball, roughness: 0.75, emissive: 0xff4400, emissiveIntensity: 0 }));
+    this.ballMesh.castShadow = true;
+    this.ballCol = new THREE.Mesh(new THREE.SphereGeometry(BR * 1.01, 14, 10), new THREE.MeshBasicMaterial({ color: cyan, wireframe: true }));
+    this.ballCol.visible = false;
+    this.ballMesh.add(this.ballCol);
+    s.add(this.ballMesh);
+    this.visuals.push(this.ballMesh);
+
+    this.parts = new Particles(s);
+    this.R = 0; this.setRim(RIM_R0);
+    this.reset();
+  }
+
+  setRim(R) {
+    if (Math.abs(this.R - R) < 1e-6) return;
+    this.R = R;
+    this.rim.geometry.dispose();
+    this.rim.geometry = new THREE.TorusGeometry(R, RIM_T, 12, 64); this.rim.rotation.x = Math.PI / 2;
+    const len = BOARD_OFF - R;
+    this.bracket.geometry.dispose();
+    this.bracket.geometry = new THREE.BoxGeometry(0.14, 0.025, len);
+    this.bracket.position.set(0, -0.01, -(BOARD_OFF + R) / 2);
+    this.rimCols.clear();
+    const sg = new THREE.SphereGeometry(0.022, 10, 8), sm = new THREE.MeshBasicMaterial({ color: 0x35e0ff });
+    for (let i = 0; i < 28; i++) {
+      const a = i / 28 * Math.PI * 2, m = new THREE.Mesh(sg, sm);
+      m.position.set(Math.cos(a) * R, 0, Math.sin(a) * R); this.rimCols.add(m);
+    }
+    this.sensor.geometry.dispose();
+    this.sensor.geometry = new THREE.CylinderGeometry(R - 0.02, R - 0.02, 0.05, 40);
+  }
+
+  get env() { return { cx: this.hoop.position.x, cy: this.hoop.position.y, cz: this.hoop.position.z, R: this.R, wind: app.wind }; }
+
+  reset() {
+    this.b = { x: P0.x, y: P0.y, z: P0.z, vx: 0, vy: 0, vz: 0 };
+    this.active = false; this.shot = null; this.trail = []; this.trailAcc = 0; this.flightT = 0;
+    this.spin = 0; this.restT = 0; this.appear = 1;
+    this.score = 0; this.combo = 0; this.setFire(false);
+    this.popups = []; this.shake = 0; this.slowTimer = 0; this.ts = 1; this.frozen = false;
+    this.sensorFlash = null; this.phase = 0; this.hoop.position.x = HOOP0.x;
+    this.parts.clear();
+    this.ballMesh.position.set(P0.x, P0.y, P0.z);
+  }
+
+  setFire(on) {
+    this.fire = on;
+    this.ballMesh.material.emissiveIntensity = on ? 0.9 : 0;
+  }
+
+  shoot(v, o = {}) {
+    const f = o.from || P0;
+    this.b = { x: f.x, y: f.y, z: f.z, vx: v.x, vy: v.y, vz: v.z };
+    this.active = true; this.flightT = 0; this.trail = [{ x: f.x, y: f.y, z: f.z }]; this.trailAcc = 0;
+    this.spin = o.spin ?? -9; this.restT = 0; this.appear = this.active ? 0 : 1;
+    this.shot = { pts: o.pts || 2, rim: 0, board: 0, scored: false, ended: false, up: false, onScore: o.onScore };
+    this.ballMesh.rotation.set(0, 0, 0);
+    if (this.juice.sound) Sound.whoosh();
+  }
+
+  hoopPos(dy = 0) { return new THREE.Vector3(this.hoop.position.x, this.hoop.position.y + dy, this.hoop.position.z); }
+
+  handle(e) {
+    const J = this.juice, sh = this.shot;
+    if (!sh) return;
+    switch (e.type) {
+      case 'score': {
+        if (sh.scored) break;
+        sh.scored = true;
+        const clean = sh.rim === 0 && sh.board === 0;
+        this.combo++; const pts = app.points(sh, clean, this); this.score += pts;
+        this.sensorFlash = { c: '#3dff8a', t: 0.6 };
+        if (J.net) { this.netSway = 1; this.netBulge = 1; const s = Math.hypot(this.b.vx, this.b.vz) || 1; this.swayDir = { x: this.b.vx / s, z: this.b.vz / s }; }
+        if (J.shake) this.shake = Math.max(this.shake, clean ? 0.06 : 0.04);
+        if (J.slowmo && clean) this.slowTimer = 0.35;
+        if (J.particles) {
+          const p = this.hoopPos(-0.15);
+          this.parts.emit(p, 90, { speed: 2.6, up: 0.6, life: 1.0, gravity: 5, jitter: 0.15,
+            colors: [[1, 0.55, 0.15], [1, 0.85, 0.3], [1, 1, 1], [1, 0.35, 0.1]] });
+          this.parts.emit(this.hoopPos(0), 40, { speed: 1.2, up: 1.2, life: 0.8, gravity: 1, jitter: 0.4, colors: [[1, 0.9, 0.6]] });
+        }
+        const showPop = J.popup || app.s.debug;
+        if (showPop) {
+          let sub = clean ? '空心！' : (sh.board && !sh.rim ? '打板进！' : '');
+          if (app.s.debug && !J.popup) sub = '从上往下 ✓';
+          this.popups.push({ text: '+' + pts, sub, color: '#ffd24a', p: this.hoopPos(0.25), t: 0, dur: 1.2, big: true });
+        }
+        if (J.sound) { Sound.swish(); if (this.combo >= 2) Sound.ding(); }
+        if (J.fire && this.combo >= 3 && !this.fire) { this.setFire(true); if (J.sound) Sound.pop(); }
+        sh.onScore?.(this);
+        app.onScore(this);
+        break;
+      }
+      case 'up':
+        if (sh.up) break;
+        sh.up = true;
+        this.sensorFlash = { c: '#ff4757', t: 0.8 };
+        this.popups.push({ text: '✗ 不算', sub: '从下往上穿过', color: '#ff5a6a', p: this.hoopPos(0.35), t: 0, dur: 1.4 });
+        break;
+      case 'rim':
+        sh.rim++;
+        if (J.sound) Sound.clank(e.s);
+        if (J.shake) this.shake = Math.max(this.shake, 0.015);
+        if (J.net) this.netSway = Math.max(this.netSway, 0.35);
+        if (app.s.debug) this.popups.push({ text: '碰撞！', color: '#35e0ff', p: new THREE.Vector3(this.b.x, this.b.y + 0.2, this.b.z), t: 0, dur: 0.7, small: true });
+        break;
+      case 'board':
+        sh.board++;
+        if (J.sound) Sound.thud(e.s);
+        if (app.s.debug) this.popups.push({ text: '碰撞！', color: '#35e0ff', p: new THREE.Vector3(this.b.x, this.b.y + 0.2, this.b.z), t: 0, dur: 0.7, small: true });
+        break;
+      case 'floor':
+        if (J.sound) Sound.bounce(e.s);
+        if (!sh.ended) {
+          sh.ended = true;
+          if (!sh.scored) {
+            this.combo = 0; this.setFire(false);
+            if (J.popup) this.popups.push({ text: '没进', color: '#c9d1e0', p: this.hoopPos(0.25), t: 0, dur: 0.9, small: true });
+          }
+        }
+        break;
+    }
+  }
+
+  update(dt) {
+    // 时间缩放（慢动作 / 定格）
+    let target = 1;
+    if (this.slowTimer > 0) { this.slowTimer -= dt; target = 0.2; }
+    this.ts += (target - this.ts) * Math.min(1, dt * (target < this.ts ? 40 : 5));
+    if (this.frozen) this.ts = 0;
+    const sdt = dt * this.ts;
+
+    // 难度：篮筐移动 / 变小
+    this.phase += sdt * app.moveSpd; this.hoop.position.x = HOOP0.x + app.moveAmp * Math.sin(this.phase);
+    const wantR = app.rimR;
+    if (Math.abs(this.R - wantR) > 1e-4) this.setRim(this.R + (wantR - this.R) * Math.min(1, dt * 6) + Math.sign(wantR - this.R) * 1e-4);
+
+    // 物理子步
+    if (this.active && sdt > 0) {
+      const steps = Math.max(1, Math.ceil(sdt / (1 / 240))), h = sdt / steps, env = this.env;
+      for (let i = 0; i < steps; i++) {
+        const ev = [];
+        physStep(this.b, env, h, ev);
+        for (const e of ev) this.handle(e);
+      }
+      this.flightT += sdt;
+      this.trailAcc += sdt;
+      if (this.trailAcc > 0.035 && !(this.shot && this.shot.ended)) { this.trailAcc = 0; this.trail.push({ x: this.b.x, y: this.b.y, z: this.b.z }); }
+      if (this.shot && this.shot.ended) {
+        this.restT += sdt;
+        if (this.restT > 1.6) { this.active = false; this.appear = 0; this.b = { x: P0.x, y: P0.y, z: P0.z, vx: 0, vy: 0, vz: 0 }; this.ballMesh.rotation.set(0, 0, 0); }
+      }
+      this.ballMesh.rotateX(this.spin * sdt);
+    }
+    this.appear = Math.min(1, this.appear + dt * 5);
+    this.ballMesh.scale.setScalar(0.3 + 0.7 * easeOutBack(this.appear));
+    this.ballMesh.position.set(this.b.x, this.b.y, this.b.z);
+
+    // 火球
+    if (this.fire) {
+      this.ballMesh.material.emissiveIntensity = 0.7 + Math.sin(app.clock * 1000 / 70) * 0.25;
+      const p = this.ballMesh.position;
+      this.parts.emit(p, this.active ? 6 : 2, { speed: 0.5, up: 0.8, vy: 0.4, life: 0.45, gravity: -2.5, jitter: 0.16,
+        colors: [[1, 0.45, 0.05], [1, 0.7, 0.15], [1, 0.25, 0.02], [1, 0.9, 0.5]] });
+    }
+    this.parts.update(sdt);
+
+    // 网
+    this.updateNet(sdt);
+
+    // 视觉反馈衰减
+    this.shake *= Math.exp(-9 * dt);
+    if (this.sensorFlash) { this.sensorFlash.t -= dt; if (this.sensorFlash.t <= 0) this.sensorFlash = null; }
+    this.sensorMat.color.set(this.sensorFlash ? this.sensorFlash.c : '#3dff8a');
+    this.sensorMat.opacity = this.sensorFlash ? 0.55 + 0.3 * Math.sin(app.clock * 1000 / 40) : 0.28;
+    for (const p of this.popups) p.t += dt;
+    this.popups = this.popups.filter(p => p.t < p.dur);
+
+    {
+      const view = CAMS[app.s.cam] || CAMS.back, k = 1 - Math.exp(-4 * dt);
+      const fovT = app.s.split ? view.fovSplit : view.fov;
+      this.camFov = this.camFov ? this.camFov + (fovT - this.camFov) * k : fovT;
+      this.camBase.lerp(view.pos, k); this.camLook.lerp(view.look, k);
+    }
+    // 线框视图
+    const dbg = app.s.debug;
+    this.debug.visible = dbg; this.grid.visible = dbg; this.floor.visible = !dbg; this.ballCol.visible = dbg;
+    for (const m of this.visuals) m.material.wireframe = dbg;
+    this.board.material.opacity = dbg ? 0.35 : 1;
+  }
+
+  updateNet(dt) {
+    this.netT += dt;
+    this.netSway *= Math.exp(-2.6 * dt); this.netBulge *= Math.exp(-4 * dt);
+    const R = this.R, rows = this.netRows, segs = this.netSegs, v = this.netVerts;
+    const bx = this.b.x - this.hoop.position.x, by = this.b.y - this.hoop.position.y, bz = this.b.z - this.hoop.position.z;
+    const inside = Math.hypot(bx, bz) < R + 0.05 && by < 0.05 && by > -0.6;
+    const sw = Math.sin(this.netT * 14) * this.netSway;
+    for (let r = 0; r <= rows; r++) {
+      const f = r / rows;
+      for (let i = 0; i < segs; i++) {
+        const a = (i + (r % 2) * 0.5) / segs * Math.PI * 2;
+        let rad = R * (1 - 0.4 * f), y = -0.42 * f * (1 + this.netBulge * 0.18);
+        if (inside && r > 0) rad += Math.exp(-((y - by) ** 2) / 0.01) * 0.045;
+        const k = (r * segs + i) * 3;
+        v[k] = Math.cos(a) * rad + sw * 0.07 * f * this.swayDir.x;
+        v[k + 1] = y;
+        v[k + 2] = Math.sin(a) * rad + sw * 0.07 * f * this.swayDir.z;
+      }
+    }
+    const P = this.netPos, pairs = this.netPairs;
+    for (let j = 0; j < pairs.length; j++) { const s = pairs[j] * 3; P[j * 3] = v[s]; P[j * 3 + 1] = v[s + 1]; P[j * 3 + 2] = v[s + 2]; }
+    this.net.geometry.attributes.position.needsUpdate = true;
+  }
+
+  render(rect) {
+    const cam = this.camera;
+    cam.aspect = rect.w / rect.h; cam.fov = this.camFov; cam.updateProjectionMatrix();
+    const s = this.shake;
+    cam.position.copy(this.camBase).add(tmpV.set((Math.random() - .5) * s, (Math.random() - .5) * s, 0));
+    cam.lookAt(this.camLook);
+    cam.updateMatrixWorld();
+    renderer.setViewport(rect.x, H - rect.y - rect.h, rect.w, rect.h);
+    renderer.setScissor(rect.x, H - rect.y - rect.h, rect.w, rect.h);
+    renderer.render(this.scene, cam);
+  }
+
+  project(x, y, z, rect) {
+    tmpV.set(x, y, z).project(this.camera);
+    return { x: rect.x + (tmpV.x + 1) / 2 * rect.w, y: rect.y + (1 - tmpV.y) / 2 * rect.h, behind: tmpV.z > 1 };
+  }
+
+  drawHUD(g, rect) {
+    const k = rect.h === H ? 1 : 0.72;
+    g.save();
+    g.beginPath(); g.rect(rect.x, rect.y, rect.w, rect.h); g.clip();
+
+    // 轨迹点
+    if (app.s.trail && this.trail.length) {
+      const n = this.trail.length;
+      this.trail.forEach((p, i) => {
+        const q = this.project(p.x, p.y, p.z, rect);
+        g.fillStyle = `rgba(255,255,255,${0.35 + 0.6 * i / n})`;
+        g.beginPath(); g.arc(q.x, q.y, 7 * k, 0, Math.PI * 2); g.fill();
+      });
+    }
+    // 预测线
+    if (app.predictPts) {
+      app.predictPts.forEach((p, i, arr) => {
+        const q = this.project(p.x, p.y, p.z, rect);
+        g.fillStyle = `rgba(255,214,74,${1 - i / arr.length * 0.8})`;
+        g.beginPath(); g.arc(q.x, q.y, 9 * k * (1 - i / arr.length * 0.5), 0, Math.PI * 2); g.fill();
+      });
+    }
+    // 重力箭头
+    if (app.s.formula && this.active && !(this.shot && this.shot.ended)) {
+      const q = this.project(this.b.x, this.b.y, this.b.z, rect);
+      arrow(g, q.x + 60 * k, q.y - 10 * k, q.x + 60 * k, q.y + 110 * k, '#7fd3ff', 8 * k);
+      txt(g, '重力', q.x + 74 * k, q.y + 60 * k, { size: 34 * k, align: 'left', color: '#7fd3ff', stroke: 6 });
+    }
+    // 碰撞体标注
+    if (app.s.debug) {
+      const C = this.hoop.position;
+      const a = this.project(C.x + this.R, C.y, C.z, rect);
+      label(g, a.x + 20 * k, a.y, rect.x + rect.w - 40 * k, a.y - 120 * k, '篮筐 = 一圈小碰撞体', '#35e0ff', k, 'right');
+      const b2 = this.project(C.x - 0.92, C.y + 0.7, C.z - BOARD_OFF, rect);
+      label(g, b2.x, b2.y, rect.x + 40 * k, b2.y - 110 * k, '篮板 = 一块碰撞盒', '#35e0ff', k, 'left');
+      const s2 = this.project(C.x - this.R, C.y - 0.1, C.z, rect);
+      const sc = this.sensorFlash ? this.sensorFlash.c : '#3dff8a';
+      label(g, s2.x - 10 * k, s2.y, rect.x + 40 * k, s2.y + 150 * k, '得分感应区（看不见）', sc, k, 'left');
+    }
+    // 飘字
+    for (const p of this.popups) {
+      const q = this.project(p.p.x, p.p.y, p.p.z, rect);
+      const u = p.t / p.dur;
+      const sc = p.t < 0.14 ? 0.4 + (p.t / 0.14) * 0.85 : 1.25 - Math.min(0.25, (p.t - 0.14) * 1.2);
+      const alpha = u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1;
+      const yy = q.y - p.t * 70 * k;
+      const size = (p.big ? 120 : p.small ? 46 : 72) * k * sc;
+      txt(g, p.text, q.x, yy, { size, color: p.color, stroke: 10 * k, alpha, glow: p.big ? p.color : null, w: 900 });
+      if (p.sub) txt(g, p.sub, q.x, yy + size * 0.75, { size: 46 * k, color: '#fff', stroke: 8 * k, alpha, w: 800 });
+    }
+    // 比分 / 连击
+    if (app.s.showScore && !app.s.formula) {
+      const x = rect.x + 54 * k, y = rect.y + rect.h * 0.11;
+      txt(g, '得分', x, y, { size: 30 * k, align: 'left', color: 'rgba(255,255,255,.7)', w: 600 });
+      txt(g, String(this.score), x, y + 62 * k, { size: 92 * k, align: 'left', color: '#fff', w: 900, stroke: 6 });
+      if (this.juice.popup && this.combo >= 2) {
+        const fire = this.fire;
+        pill(g, x - 6 * k, y + 120 * k, (fire ? 300 : 200) * k, 58 * k, fire ? 'rgba(255,90,20,.9)' : 'rgba(255,255,255,.14)');
+        txt(g, fire ? `🔥 火球 ×${this.combo}` : `连击 ×${this.combo}`, x + 14 * k, y + 149 * k, { size: 34 * k, align: 'left', color: '#fff', w: 800 });
+      }
+    }
+    // 风
+    if (app.s.wind) {
+      const cx = rect.x + rect.w / 2, cy = rect.y + rect.h * (rect.h === H ? 0.19 : 0.2);
+      pill(g, cx - 150 * k, cy - 38 * k, 300 * k, 76 * k, 'rgba(10,20,40,.6)', 'rgba(127,211,255,.6)');
+      txt(g, '风', cx - 90 * k, cy, { size: 38 * k, color: '#7fd3ff', w: 800 });
+      const off = (app.clock * 1000 / 8) % 40;
+      for (let i = 0; i < 3; i++) {
+        const xx = cx - 40 * k + ((i * 40 + off) % 120) * k;
+        arrow(g, xx, cy, xx + 40 * k, cy, `rgba(127,211,255,${0.4 + i * 0.2})`, 6 * k);
+      }
+    }
+    // 分屏标签
+    if (this.label) {
+      const on = this.label.startsWith('有');
+      pill(g, rect.x + rect.w - 250 * k, rect.y + 40 * k, 210 * k, 76 * k, on ? 'rgba(255,122,47,.95)' : 'rgba(255,255,255,.16)');
+      txt(g, this.label, rect.x + rect.w - 145 * k, rect.y + 79 * k, { size: 40 * k, color: on ? '#1a0d05' : '#fff', w: 900 });
+    }
+    g.restore();
+  }
+}
+
+// ───────────────────────── 2D 绘制工具 ─────────────────────────
+function txt(g, s, x, y, o = {}) {
+  g.save();
+  g.font = `${o.w || 700} ${o.size || 40}px ${FONT}`;
+  g.textAlign = o.align || 'center'; g.textBaseline = o.base || 'middle';
+  g.globalAlpha = o.alpha ?? 1;
+  if (o.stroke) { g.lineWidth = o.stroke; g.strokeStyle = o.strokeColor || 'rgba(0,0,0,.6)'; g.lineJoin = 'round'; g.strokeText(s, x, y); }
+  if (o.glow) { g.shadowColor = o.glow; g.shadowBlur = o.glowBlur || 30; }
+  g.fillStyle = o.color || '#fff'; g.fillText(s, x, y);
+  g.restore();
+}
+function pill(g, x, y, w, h, fill, stroke) {
+  g.save(); g.beginPath(); g.roundRect(x, y, w, h, h / 2);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 3; g.stroke(); }
+  g.restore();
+}
+function box(g, x, y, w, h, r, fill, stroke) {
+  g.save(); g.beginPath(); g.roundRect(x, y, w, h, r);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 3; g.stroke(); }
+  g.restore();
+}
+function arrow(g, x0, y0, x1, y1, color, w) {
+  const a = Math.atan2(y1 - y0, x1 - x0), hs = w * 3.2;
+  g.save(); g.strokeStyle = g.fillStyle = color; g.lineWidth = w; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1 - Math.cos(a) * hs * 0.6, y1 - Math.sin(a) * hs * 0.6); g.stroke();
+  g.beginPath(); g.moveTo(x1, y1);
+  g.lineTo(x1 - Math.cos(a - 0.45) * hs, y1 - Math.sin(a - 0.45) * hs);
+  g.lineTo(x1 - Math.cos(a + 0.45) * hs, y1 - Math.sin(a + 0.45) * hs);
+  g.closePath(); g.fill(); g.restore();
+}
+function label(g, ax, ay, lx, ly, text, color, k, side) {
+  g.save();
+  g.font = `800 ${36 * k}px ${FONT}`;
+  const tw = g.measureText(text).width + 40 * k, h = 64 * k;
+  const bx = side === 'right' ? lx - tw : lx, by = ly - h / 2;
+  g.strokeStyle = color; g.lineWidth = 3 * k;
+  g.beginPath(); g.moveTo(ax, ay); g.lineTo(side === 'right' ? bx + tw / 2 : bx + tw / 2, side === 'right' ? by + h : (ly > ay ? by : by + h)); g.stroke();
+  g.fillStyle = color; g.beginPath(); g.arc(ax, ay, 7 * k, 0, Math.PI * 2); g.fill();
+  box(g, bx, by, tw, h, 12 * k, 'rgba(6,14,24,.8)', color);
+  g.restore();
+  txt(g, text, bx + tw / 2, ly, { size: 36 * k, color, w: 800 });
+}
+const easeOut = t => 1 - (1 - t) ** 3;
+const easeOutBack = t => { const c = 1.7; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; };
+const clamp01 = t => Math.max(0, Math.min(1, t));
+
+// ───────────────────────── 游戏：60 秒投篮机 ─────────────────────────
+const ROUND = 60;
+// 难度时间表：约每 10 秒加一点。amp/spd = 篮筐左右移动幅度/速度，wind = 风力倍数
+// sweet = 力度甜区（±比例），assist = 方向吸附强度（0~1），predict = 预测线长度（秒，0 = 不画）
+const LEVELS = [
+  { at: 0,  name: '热身',         en: 'WARM-UP',     amp: 0,    spd: 0,   wind: 0,   small: false, sweet: 0.14, assist: 0.8, predict: 1.0 },
+  { at: 12, name: '篮筐动起来了', en: 'MOVING HOOP', amp: 0.45, spd: 0.8, wind: 0,   small: false, sweet: 0.13, assist: 0.75, predict: 0.6 },
+  { at: 22, name: '起风了',       en: 'WIND',        amp: 0.3,  spd: 0.8, wind: 0.6, small: false, sweet: 0.12, assist: 0.7, predict: 0.6 },
+  { at: 32, name: '篮筐更快',     en: 'FASTER',      amp: 0.7,  spd: 1.2, wind: 0.6, small: false, sweet: 0.11, assist: 0.65, predict: 0.45 },
+  { at: 42, name: '篮筐变小',     en: 'SMALLER RIM', amp: 0.7,  spd: 1.2, wind: 0.8, small: true,  sweet: 0.1,  assist: 0.6, predict: 0.4 },
+  { at: 51, name: '最后冲刺',     en: 'FINAL PUSH',  amp: 0.9,  spd: 1.5, wind: 0.9, small: true,  sweet: 0.09, assist: 0.55, predict: 0.35 },
+];
+const RIM_GAME_SMALL = 0.205;  // 后期“篮筐变小”的半径（标准 0.2286）
+const SQUASH = 0.07;  // 松手区里力度误差只保留 7%：在绿区松手，力度基本就对了
+const ANG_K = 0.4, ANG_MAX = 1.1, ASSIST_WIN = 0.16;  // 滑动角度 → 出手偏角的系数、上限、方向吸附窗口（弧度）
+const TIPS = { long: ['力度大了', '少滑一点'], short: ['力度小了', '多滑一点'], left: ['偏左了', '往右一点'], right: ['偏右了', '往左一点'] };
+
+const Q = quality();
+renderer.setPixelRatio(Q); renderer.setSize(W, H, false);
+out.width = Math.round(W * Q); out.height = Math.round(H * Q);
+
+const game = {
+  state: 'menu', time: ROUND, elapsed: 0, level: 0, banner: null,
+  shots: 0, makes: 0, swishes: 0, bestCombo: 0, endT: 0, buzzerShot: false, hintT: 0,
+};
+
+const app = {
+  s: { cam: 'back', debug: false, trail: false, formula: false, split: false, showScore: true, wind: false },
+  juice: { net: true, shake: true, slowmo: true, particles: true, sound: true, popup: true, fire: true },
+  clock: 0, drag: null, predictPts: null, flash: 0, freezeText: null,
+  wind: 0, windLevel: 0, moveAmp: 0, moveTarget: 0, moveSpd: 0, rimR: RIM_R0, predict: 1,
+  sweet: 0.14, assist: 0.8, inZone: false, tip: null,
+
+  init() { this.main = new World(this.juice, null); },
+
+  // 同一个手法 → 同一个结果：“完美滑动”永远对应无风时的空心解
+  // 再把它放到“能进的力度区间”正中间，这样力度偏大偏小的容错是对称的
+  baseV() {
+    if (this._base) return this._base;
+    const env = { cx: HOOP0.x, cy: HOOP0.y, cz: HOOP0.z, R: RIM_GAME_SMALL, wind: 0 }, b = aimSwish({ ...env, R: RIM_R0 });
+    let run = [], bestRun = [];
+    for (let k = 0.95; k <= 1.06; k += 0.002) {
+      if (simulate({ x: b.x * k, y: b.y * k, z: b.z * k }, env).scored) { run.push(k); if (run.length > bestRun.length) bestRun = run; }
+      else run = [];
+    }
+    const c = bestRun.length ? (bestRun[0] + bestRun[bestRun.length - 1]) / 2 : 1;
+    return this._base = { x: b.x * c, y: b.y * c, z: b.z * c };
+  },
+  // 现在出手，要往哪个方向滑才能正好进：算上篮筐移动和风（只用来做方向吸附）
+  idealAng() {
+    const b = this.baseV(), T = (HOOP0.z - P0.z) / b.z;
+    const hx = HOOP0.x + this.moveAmp * Math.sin(this.main.phase + T * this.moveSpd);
+    const vx = (hx - P0.x - 0.5 * this.wind * T * T) / T;
+    return Math.asin(Math.max(-0.95, Math.min(0.95, vx / -b.z))) / ANG_K;
+  },
+  // 宽容的手感：
+  //  力度“甜区”：完美长度附近 ±sweet 内（绿色松手区）的误差压缩到 SQUASH 倍
+  //  方向吸附：离正确方向 ±ASSIST_WIN 以内的误差按 assist 比例收拢
+  dragToV(dx, dy) {
+    const len = Math.hypot(dx, dy), e = len / L0 - 1, d = this.sweet, a = Math.abs(e);
+    const s = 1 + Math.sign(e) * (a <= d ? a * SQUASH : d * SQUASH + (a - d));
+    let ang = Math.atan2(dx, -dy);
+    const ideal = this.idealAng(), err = ang - ideal, ae = Math.abs(err), k = 1 - this.assist;
+    ang = ideal + Math.sign(err) * (ae <= ASSIST_WIN ? ae * k : ASSIST_WIN * k + (ae - ASSIST_WIN));
+    ang = Math.max(-ANG_MAX, Math.min(ANG_MAX, ang));
+    const yaw = ang * ANG_K, b = this.baseV();
+    return { x: b.x * s - b.z * s * Math.sin(yaw), y: b.y * s, z: b.z * s * Math.cos(yaw) };
+  },
+  dragInfo(d) {
+    const dx = d.x - d.x0, dy = d.y - d.y0, len = Math.hypot(dx, dy);
+    return { dx, dy, len, deg: Math.round(Math.atan2(dx, -dy) * 180 / Math.PI), pow: Math.round(len / L0 * 100) };
+  },
+  // -1 = 力度不够，0 = 在松手区，1 = 拉过头了
+  zoneOf(d) {
+    const { dy, len } = this.dragInfo(d), e = len / L0 - 1;
+    if (dy >= 0 || Math.abs(e) <= this.sweet) return dy >= 0 ? -1 : 0;
+    return e < 0 ? -1 : 1;
+  },
+  canShoot() { const w = this.main; return game.state === 'play' && !(w.active && !(w.shot && w.shot.ended)); },
+  release() {
+    const d = this.drag; this.drag = null; this.predictPts = null;
+    if (!d) return;
+    const { dx, dy, len } = this.dragInfo(d);
+    if (len < 60 || dy > 0 || !this.canShoot()) return;
+    game.shots++; game.hintT = -1; this.tip = null;
+    const v = this.dragToV(dx, dy);
+    this.main.shoot(v);
+    this.main.shot.diag = this.diagnose(v);
+  },
+  // 不跑完整物理，只看球下落到篮筐高度时离篮筐多远：判断是力度问题还是方向问题
+  diagnose(v) {
+    const cy = HOOP0.y, disc = v.y * v.y - 2 * G * (cy - P0.y);
+    if (disc < 0) return 'short';
+    const t = (v.y + Math.sqrt(disc)) / G;
+    const x = P0.x + v.x * t + 0.5 * this.wind * t * t, z = P0.z + v.z * t;
+    const hx = HOOP0.x + this.moveAmp * Math.sin(this.main.phase + t * this.moveSpd);
+    const dx = x - hx, dz = z - HOOP0.z;
+    if (Math.abs(dx) > this.main.R * 0.7 && Math.abs(dx) > Math.abs(dz)) return dx > 0 ? 'right' : 'left';
+    return dz < 0 ? 'long' : 'short';
+  },
+
+  // 得分规则：2 分，空心 +1，火球状态翻倍
+  points(sh, clean, w) { return (sh.pts + (clean ? 1 : 0)) * (w.fire ? 2 : 1); },
+  onScore(w) {
+    const clean = w.shot.rim === 0 && w.shot.board === 0;
+    game.makes++; if (clean) game.swishes++;
+    game.bestCombo = Math.max(game.bestCombo, w.combo);
+    if (game.state === 'buzzer') {
+      game.buzzerShot = true; this.flash = 0.6; this.freezeText = { t: 0 };
+      if (Sound.ctx) Sound.ding();
+    }
+  },
+
+  setLevel(i) {
+    const L = LEVELS[i];
+    game.level = i; game.banner = { t: 0, i };
+    this.moveTarget = L.amp; this.moveSpd = L.spd; this.windLevel = L.wind;
+    this.rimR = L.small ? RIM_GAME_SMALL : RIM_R0; this.predict = L.predict;
+    this.sweet = L.sweet; this.assist = L.assist;
+    this.rollWind();
+    if (i > 0 && Sound.ctx) Sound.pop();
+  },
+  rollWind() {
+    this.wind = this.windLevel ? (Math.random() < 0.5 ? -1 : 1) * this.windLevel * WIND * (0.65 + Math.random() * 0.35) : 0;
+  },
+
+  start() {
+    Sound.init(); applyMute();
+    Object.assign(game, { state: 'play', time: ROUND, elapsed: 0, shots: 0, makes: 0, swishes: 0, bestCombo: 0, buzzerShot: false, hintT: 0 });
+    this.main.reset(); this.main.phase = 0; this.moveAmp = 0; this.wind = 0;
+    this.drag = null; this.predictPts = null; this.freezeText = null; this.flash = 0; this.tip = null; this.inZone = false;
+    this.setLevel(0);
+    show(null);
+  },
+  finish() {
+    game.state = 'over';
+    const score = this.main.score, prev = best.get('basketball');
+    if (score > prev) best.set('basketball', score);
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('newBest').classList.toggle('on', score > prev && score > 0);
+    document.getElementById('bestOver').textContent = Math.max(score, prev);
+    document.getElementById('stMakes').textContent = `${game.makes}/${game.shots}`;
+    document.getElementById('stSwish').textContent = game.swishes;
+    document.getElementById('stCombo').textContent = game.bestCombo;
+    document.getElementById('bestMenu').textContent = Math.max(score, prev);
+    show('over');
+  },
+  pause() { if (game.state !== 'play' && game.state !== 'buzzer') return; game.prev = game.state; game.state = 'paused'; this.drag = null; show('paused'); },
+  resume() { if (game.state !== 'paused') return; game.state = game.prev; show(null); },
+
+  update(dt) {
+    this.clock += dt;
+    const playing = game.state === 'play' || game.state === 'buzzer';
+    if (game.state === 'paused') return;
+    const w = this.main;
+
+    if (game.state === 'play') {
+      game.time = Math.max(0, game.time - dt); game.elapsed += dt;
+      const next = LEVELS[game.level + 1];
+      if (next && game.elapsed >= next.at) this.setLevel(game.level + 1);
+      if (game.time === 0) {
+        Sound.buzzer(); this.flash = Math.max(this.flash, 0.35); this.drag = null; this.predictPts = null;
+        const inFlight = w.active && !(w.shot && w.shot.ended);
+        game.state = inFlight ? 'buzzer' : 'ending'; game.endT = 0;
+      }
+    }
+    if (game.state === 'buzzer' && (!w.active || (w.shot && w.shot.ended))) { game.state = 'ending'; game.endT = 0; }
+    if (game.state === 'ending') { game.endT += dt; if (game.endT > (game.buzzerShot ? 2.2 : 1.2)) this.finish(); }
+
+    // 球卡住（极少见）时兜底
+    if (w.active && w.shot && !w.shot.ended && w.flightT > 6) w.handle({ type: 'floor', s: 0 });
+    // 每次出手结束后重新随机风向
+    if (w.shot && w.shot.ended && !w.shot.windRolled) {
+      w.shot.windRolled = true;
+      if (!w.shot.scored && w.shot.diag && game.state === 'play') this.tip = { k: w.shot.diag, t: 0 };
+      if (game.state === 'play') this.rollWind();
+    }
+    if (this.tip) { this.tip.t += dt; if (this.tip.t > 2.4) this.tip = null; }
+    // 力度进入“松手区”的一瞬间：手机震一下 + 轻提示音
+    const zone = !!this.drag && this.zoneOf(this.drag) === 0;
+    if (zone && !this.inZone) { navigator.vibrate?.(12); Sound.tone('sine', 1250, 1650, 0.07, 0.07); }
+    this.inZone = zone;
+
+    this.moveAmp += (this.moveTarget - this.moveAmp) * Math.min(1, dt * 1.2);
+
+    // 预测线：越往后越短（降低入门难度，后面靠自己）
+    if (this.drag && this.predict && playing) {
+      const { dx, dy, len } = this.dragInfo(this.drag);
+      if (len > 30 && dy < 0) {
+        const v = this.dragToV(dx, dy), pts = [];
+        for (let t = 0.05; t <= this.predict; t += 0.045)
+          pts.push({ x: P0.x + v.x * t + 0.5 * this.wind * t * t, y: P0.y + v.y * t - 0.5 * G * t * t, z: P0.z + v.z * t });
+        this.predictPts = pts;
+      } else this.predictPts = null;
+    } else this.predictPts = null;
+
+    if (game.banner) { game.banner.t += dt; if (game.banner.t > 2.2) game.banner = null; }
+    if (game.hintT >= 0) game.hintT += dt;
+    if (this.freezeText) this.freezeText.t += dt;
+    this.flash *= Math.exp(-4 * dt);
+    w.update(dt);
+  },
+
+  render() {
+    const rect = { x: 0, y: 0, w: W, h: H };
+    this.main.render(rect);
+    ctx.setTransform(Q, 0, 0, Q, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(glCanvas, 0, 0, W, H);
+    if (game.state !== 'menu') { this.main.drawHUD(ctx, rect); this.drawOverlay(ctx); }
+  },
+
+  drawOverlay(g) {
+    // 倒计时
+    const t = game.time, warn = t < 10 && game.state === 'play';
+    const pulse = warn ? 1 + 0.06 * Math.max(0, Math.sin(this.clock * 12)) : 1;
+    g.save(); g.translate(W / 2, 150); g.scale(pulse, pulse);
+    pill(g, -150, -50, 300, 100, warn ? 'rgba(229,36,59,.92)' : 'rgba(10,16,30,.75)', 'rgba(255,255,255,.25)');
+    txt(g, `⏱ ${t.toFixed(1)}`, 0, 2, { size: 58, color: '#fff', w: 900 });
+    g.restore();
+    // 关卡
+    txt(g, `Lv ${game.level + 1}`, W - 60, 250, { size: 40, align: 'right', color: 'rgba(255,255,255,.75)', w: 800, stroke: 6 });
+    // 风：方向 + 强度
+    if (this.wind) {
+      const cx = W / 2, cy = 265, dir = Math.sign(this.wind), n = Math.round(Math.abs(this.wind) / WIND * 3);
+      pill(g, cx - 170, cy - 38, 340, 76, 'rgba(10,20,40,.6)', 'rgba(127,211,255,.6)');
+      txt(g, '风', cx - 110 * dir, cy, { size: 38, color: '#7fd3ff', w: 800 });
+      const off = (this.clock * 125) % 40;
+      for (let i = 0; i < 3; i++) {
+        const xx = cx + dir * (-50 + ((i * 40 + off) % 120));
+        arrow(g, xx, cy, xx + 40 * dir, cy, `rgba(127,211,255,${0.3 + i * 0.2})`, 6);
+      }
+      txt(g, '›'.repeat(Math.max(1, n)), cx + 125 * dir, cy, { size: 40, color: '#7fd3ff', w: 900 });
+    }
+    // 关卡横幅
+    if (game.banner && game.banner.i > 0) {
+      const b = game.banner, L = LEVELS[b.i], u = easeOutBack(clamp01(b.t / 0.35)), a = 1 - clamp01((b.t - 1.7) / 0.5);
+      g.save(); g.globalAlpha = a; g.translate(W / 2, 640); g.scale(u, u);
+      pill(g, -130, -125, 260, 64, '#ff7a2f');
+      txt(g, `LEVEL ${b.i + 1}`, 0, -92, { size: 36, color: '#1a0d05', w: 900 });
+      txt(g, L.name, 0, 0, { size: 96, color: '#fff', w: 900, stroke: 14, strokeColor: 'rgba(0,0,0,.6)' });
+      txt(g, L.en, 0, 78, { size: 34, color: '#ffd24a', w: 800, stroke: 6 });
+      g.restore();
+    }
+    // 新手提示
+    if (game.hintT >= 0 && game.hintT < 8 && game.state === 'play' && !this.drag) {
+      const a = 0.55 + 0.45 * Math.sin(this.clock * 4), y = 1600 - 60 * ((this.clock * 0.8) % 1);
+      g.save(); g.globalAlpha = a;
+      arrow(g, W / 2, 1680, W / 2, y - 120, 'rgba(255,255,255,.9)', 12);
+      g.restore();
+      txt(g, '按住向上滑，滑到绿色区松手', W / 2, 1760, { size: 48, color: '#fff', w: 800, stroke: 10, alpha: a });
+    }
+    // 拖动：以按下点为圆心画一圈“松手区”，手指滑进绿色带就松手
+    if (this.drag) {
+      const d = this.drag, info = this.dragInfo(d), z = this.zoneOf(d);
+      const col = z === 0 ? '#3dff8a' : z > 0 ? '#ff6a5a' : '#ffffff';
+      const r0 = L0 * (1 - this.sweet), r1 = L0 * (1 + this.sweet), a0 = -Math.PI / 2 - 0.75, a1 = -Math.PI / 2 + 0.75;
+      g.save();
+      g.lineCap = 'butt';
+      g.lineWidth = r1 - r0; g.strokeStyle = z === 0 ? 'rgba(61,255,138,.42)' : 'rgba(61,255,138,.2)';
+      g.beginPath(); g.arc(d.x0, d.y0, (r0 + r1) / 2, a0, a1); g.stroke();
+      g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([10, 12]);
+      g.beginPath(); g.arc(d.x0, d.y0, r0, a0, a1); g.stroke();
+      g.beginPath(); g.arc(d.x0, d.y0, r1, a0, a1); g.stroke();
+      g.restore();
+      const ly = d.y0 - r1 - 34;
+      if (ly > 330 && z !== 0) txt(g, '滑到绿色区松手', d.x0, ly, { size: 34, color: '#3dff8a', w: 800, stroke: 6, alpha: 0.85 });
+      // 力度条：在箭头旁边，绿色段就是松手区
+      if (info.len > 8) {
+        g.save(); g.shadowColor = z === 0 ? 'rgba(61,255,138,.9)' : 'rgba(255,190,90,.9)'; g.shadowBlur = 30;
+        arrow(g, d.x0, d.y0, d.x, d.y, col, 14); g.restore();
+        const bx = Math.min(W - 70, Math.max(40, d.x + (d.x > W - 260 ? -150 : 90))), bh = 300, by = Math.max(320, Math.min(H - bh - 40, d.y - bh / 2));
+        const fill = clamp01(info.len / (L0 * 1.5)), zlo = (1 - this.sweet) / 1.5, zhi = (1 + this.sweet) / 1.5;
+        box(g, bx, by, 34, bh, 17, 'rgba(8,14,28,.75)', 'rgba(255,255,255,.35)');
+        g.fillStyle = 'rgba(61,255,138,.55)'; g.fillRect(bx + 3, by + bh * (1 - zhi), 28, bh * (zhi - zlo));
+        g.fillStyle = col; g.fillRect(bx + 9, by + bh * (1 - fill), 16, bh * fill);
+        txt(g, `${info.pow}%`, bx + 17, by + bh + 30, { size: 30, color: col, w: 900, stroke: 5 });
+      }
+      g.save();
+      g.fillStyle = z === 0 ? 'rgba(61,255,138,.4)' : 'rgba(255,255,255,.3)'; g.strokeStyle = col; g.lineWidth = 6;
+      g.beginPath(); g.arc(d.x, d.y, z === 0 ? 50 : 44, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.restore();
+      if (z === 0) txt(g, '松手！', d.x, d.y - 95, { size: 56, color: '#3dff8a', w: 900, stroke: 10 });
+      else if (z > 0) txt(g, '拉过头了', d.x, d.y - 95, { size: 44, color: '#ff6a5a', w: 900, stroke: 9 });
+    }
+    // 没进：告诉玩家差在哪
+    if (this.tip && !this.drag) {
+      const [a, b] = TIPS[this.tip.k], u = easeOutBack(clamp01(this.tip.t / 0.3)), al = 1 - clamp01((this.tip.t - 1.9) / 0.5);
+      g.save(); g.globalAlpha = al; g.translate(W / 2, 1480); g.scale(u, u);
+      pill(g, -230, -62, 460, 124, 'rgba(8,14,28,.8)', 'rgba(255,214,74,.7)');
+      txt(g, a, 0, -18, { size: 46, color: '#ffd24a', w: 900 });
+      txt(g, b, 0, 32, { size: 34, color: '#fff', w: 700 });
+      g.restore();
+    }
+    // 时间到 / 压哨
+    if (game.state === 'buzzer' || game.state === 'ending') {
+      if (!this.freezeText) txt(g, '时间到！', W / 2, 520, { size: 120, color: '#fff', w: 900, stroke: 16, strokeColor: 'rgba(0,0,0,.6)' });
+    }
+    if (this.freezeText) {
+      const u = easeOutBack(clamp01(this.freezeText.t / 0.4));
+      g.save(); g.translate(W / 2, 520); g.rotate(-0.06); g.scale(u, u);
+      txt(g, '压哨绝杀！', 0, 0, { size: 150, color: '#ffd24a', w: 900, stroke: 18, strokeColor: 'rgba(0,0,0,.6)', glow: '#ff7a2f' });
+      g.restore();
+    }
+    if (this.flash > 0.01) { g.fillStyle = `rgba(255,255,255,${this.flash * 0.85})`; g.fillRect(0, 0, W, H); }
+  },
+};
+
+// ───────────────────────── 输入：鼠标 / 触摸统一用 Pointer Events ─────────────────────────
+function toCanvas(e) {
+  const r = out.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+}
+let dragId = null;
+out.addEventListener('pointerdown', e => {
+  if (game.state !== 'play' || dragId !== null) return;
+  Sound.init();
+  const p = toCanvas(e);
+  dragId = e.pointerId;
+  app.drag = { x0: p.x, y0: p.y, x: p.x, y: p.y };
+  out.setPointerCapture(e.pointerId);
+});
+out.addEventListener('pointermove', e => { if (app.drag && e.pointerId === dragId) Object.assign(app.drag, toCanvas(e)); });
+out.addEventListener('pointerup', e => { if (e.pointerId !== dragId) return; dragId = null; app.release(); });
+out.addEventListener('pointercancel', e => { if (e.pointerId !== dragId) return; dragId = null; app.drag = null; app.predictPts = null; });
+document.addEventListener('keydown', e => {
+  if (e.code === 'Escape' || e.code === 'KeyP') { game.state === 'paused' ? app.resume() : app.pause(); }
+  else if ((e.code === 'Enter' || e.code === 'Space') && (game.state === 'menu' || game.state === 'over')) { e.preventDefault(); app.start(); }
+});
+
+// ───────────────────────── 外壳 ─────────────────────────
+const chromeUI = chrome({ onMute: m => applyMute(m), onPause: () => app.pause(), canPause: () => game.state === 'play' || game.state === 'buzzer' });
+function applyMute(m = Sound.muted) { Sound.muted = m; if (Sound.master) Sound.master.gain.value = Sound.muted ? 0 : 0.9; }
+document.getElementById('startBtn').addEventListener('click', () => app.start());
+document.getElementById('againBtn').addEventListener('click', () => app.start());
+document.getElementById('resumeBtn').addEventListener('click', () => app.resume());
+document.getElementById('quitBtn').addEventListener('click', () => { game.state = 'menu'; app.main.reset(); show('menu'); });
+document.getElementById('bestMenu').textContent = best.get('basketball');
+show('menu');
+
+// ───────────────────────── 主循环 ─────────────────────────
+app.init();
+window.app = app; window.game = game; window.__t = { simulate, P0, HOOP0 };  // 方便在控制台调试
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  app.update(dt); app.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
