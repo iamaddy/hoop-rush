@@ -122,7 +122,7 @@ body:not(.playing) #pauseBtn { display: none; }
 //   2. 常量     球场尺寸、球和篮筐的大小
 //   3. 物理     stepBall() 推进一小步；simulate() 无头跑完整条弧线
 //   4. 音效     全部用 WebAudio 现场合成，没有音频文件
-//   5. 贴图     篮球、地板、篮板都用 canvas 画出来
+//   5. 贴图     篮球、地板、篮板用 canvas 画；背景涂鸦墙是一张图（assets/graffiti_wall.jpg）
 //   6. 粒子     进球火花、火球尾焰
 //   7. 球场     Court：3D 场景 + 一颗球的状态和事件处理
 //   8. 游戏规则 难度表 LEVELS、滑动 → 出手速度、得分、计时
@@ -736,6 +736,7 @@ class Court {
     this.camera = new THREE.PerspectiveCamera(CAMERA.fov, W / H, 0.05, 120);
     this.buildLights();
     this.buildFloor();
+    this.buildWalls();
     this.buildCrowdLights();
     this.buildHoop();
     this.buildNet();
@@ -772,6 +773,24 @@ class Court {
     floor.position.set(0, 0, -5);
     floor.receiveShadow = true;
     this.scene.add(floor);
+  }
+
+  /** 涂鸦墙：背后一面、左边一面。不受光照和雾影响，颜色压暗一点，免得抢了篮筐的风头。 */
+  buildWalls() {
+    const tex = new THREE.TextureLoader().load('assets/graffiti_wall.jpg');
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0x6f6f78, fog: false });
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(15, 10), mat);
+    back.position.set(0, 5, -10.5);
+    const left = new THREE.Mesh(new THREE.PlaneGeometry(24, 16), mat);
+    left.rotation.y = Math.PI / 2;
+    left.position.set(-9, 8, -5);
+    // 墙脚压一条暗带，让地板和墙的交界不那么硬
+    const skirt = new THREE.Mesh(new THREE.PlaneGeometry(15, 0.6),
+      new THREE.MeshBasicMaterial({ color: 0x05070c, transparent: true, opacity: 0.55, fog: false }));
+    skirt.position.set(0, 0.3, -10.49);
+    this.scene.add(back, left, skirt);
   }
 
   /** 远处观众席的虚焦光斑。 */

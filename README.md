@@ -14,7 +14,7 @@
 
 **操作**：手机竖屏触摸；电脑按住鼠标拖动。最高分保存在浏览器本地（localStorage）。
 
-**里面拆到的零件**：抛物线、篮筐 = 一圈碰撞点、篮板、只认“从上往下”的得分感应区、网摆动、慢动作。
+**里面拆到的技巧**：抛物线、篮筐 = 一圈碰撞点、篮板、只认“从上往下”的得分感应区、网摆动、慢动作。
 
 ### 本地运行
 
@@ -34,7 +34,7 @@ python3 -m http.server 8000
 2. 常量
 3. 物理（不依赖渲染，可以无头模拟）
 4. WebAudio 合成音效
-5. 程序化贴图
+5. 贴图（篮球、地板、篮板用 canvas 画；背景涂鸦墙是 `assets/graffiti_wall.jpg`）
 6. 粒子
 7. 球场
 8. 游戏规则和难度表 `LEVELS`
@@ -83,7 +83,7 @@ Everything is in `index.html`: styles and menus first, then a script split into 
 2. constants
 3. physics (render-independent, can run headless)
 4. WebAudio synthesized sounds
-5. procedural textures
+5. textures (ball, floor and backboard drawn on canvas; the graffiti backdrop is `assets/graffiti_wall.jpg`)
 6. particles
 7. court
 8. game rules and the `LEVELS` difficulty table
