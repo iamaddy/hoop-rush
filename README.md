@@ -1,18 +1,26 @@
-# 🏀 60 秒投篮机 · Hoop Rush
+# 🏀 街头投篮王 · Hoop Rush
 
 [中文](#中文) · [English](#english)
 
-<p align="center"><img src="screenshot.jpg" width="300" alt="60 秒投篮机"></p>
+<p align="center"><img src="screenshot.jpg" width="300" alt="街头投篮王"></p>
 
 ---
 
 ## 中文
 
-“游戏拆解”短视频里拆过的一个游戏，做成了能玩的网页小游戏。整个游戏就是一个 `index.html`，用 [Three.js](https://threejs.org/) r160 渲染；物理、碰撞、手感反馈和音效都是手写的，没有物理引擎，也没有构建步骤。
+“游戏拆解”短视频里拆过的一个投篮游戏，做成了完整的网页小游戏。用 [Three.js](https://threejs.org/) r160 渲染；物理、碰撞和手感反馈都是手写的，没有物理引擎，也没有构建步骤。
 
-**玩法**：向上滑动投篮，手指滑进绿色“松手区”就松手。进球 2 分，空心 +1，连进 3 球变火球、得分翻倍。越往后越难：先是篮筐左右移动，过了半场才起风，最后篮筐变小。没进会提示是力度还是方向的问题。
+**玩法**：向上滑动投篮，手指滑进绿色“松手区”就松手，方向定左右，长度定力度。进球 2 分，三分线外 3 分，空心 +1，连进 3 球变火球、得分翻倍，金球再翻倍。没进会提示是力度还是方向的问题。
 
-**操作**：手机竖屏触摸；电脑按住鼠标拖动。最高分保存在浏览器本地（localStorage）。
+**内容**
+
+- **闯关**：30 关分 3 章（黄昏街场 / 夜场霓虹 / 冠军之夜），每关 3 星目标，过关解锁下一关。关卡类型有限定球数、限时、多点轮转（三分大赛），难点逐步加入：移动篮筐、风、小篮筐、金球、只算空心。
+- **60 秒挑战**：最早的玩法，60 秒内篮筐越动越快、起风、变小，挑战最高分。
+- **金币和皮肤**：闯关和挑战都能赚金币，商店里 8 款球皮肤（只改外观）。每日登录奖励，连续登录奖励更多。
+- **手感**：完美出手提示、空心慢动作、进球镜头推进、篮筐碰撞闪光、拖尾、火球、手机震动。
+- **音效和音乐**：真实录音质感的音效（刷网、打铁、打板、落地、观众欢呼）和背景音乐，设置里可分别开关。
+
+**操作**：手机竖屏触摸；电脑按住鼠标拖动。`Esc` 暂停。进度保存在浏览器本地（localStorage）。
 
 **里面拆到的技巧**：抛物线、篮筐 = 一圈碰撞点、篮板、只认“从上往下”的得分感应区、网摆动、慢动作。
 
@@ -28,76 +36,82 @@ python3 -m http.server 8000
 
 ### 代码结构
 
-`index.html` 只有一个文件，样式和菜单在前，脚本按编号分成 10 段，每段开头有 `═══ N. … ═══` 分隔注释：
+- `shell.js`：这个系列几个游戏共用的部分，包括存档、音频播放（音效 + 背景音乐 + 闪避）、震动、激励广告接口、页面切换。
+- `shell.css`：共用的页面样式（首页、选关、结算、商店、设置）。
+- `index.html`：游戏本身，脚本按编号分成 11 段，每段开头有 `═══ N. … ═══` 分隔注释：
+  1. 外壳（画质、存档字段）
+  2. 常量
+  3. 物理（不依赖渲染，可以无头模拟）
+  4. 音效（`assets/sfx/` 里的音频，按事件挑选、音量跟着撞击速度走）
+  5. 贴图（每款球皮肤的画法、地板、篮板）
+  6. 粒子
+  7. 球场（投篮点和镜头、章节灯光、事件处理）
+  8. 关卡表 `STAGES`、60 秒挑战难度表 `CHALLENGE`、星级 `autoStars()`、规则
+  9. 画面叠加
+  10. 页面（首页、选关、关卡说明、结算、商店、设置、每日奖励）
+  11. 输入和主循环
 
-1. 外壳（画质、最高分、暂停 / 静音）
-2. 常量
-3. 物理（不依赖渲染，可以无头模拟）
-4. WebAudio 合成音效
-5. 贴图（篮球、地板、篮板用 canvas 画；背景涂鸦墙是 `assets/graffiti_wall.jpg`）
-6. 粒子
-7. 球场
-8. 游戏规则和难度表 `LEVELS`
-9. 画面叠加（计时、风、力度条、提示）
-10. 输入和主循环
+调试时可以在控制台里用 `window.app`、`window.game`、`window.STAGES` 查看状态。
 
-调试时可以在控制台里用 `window.app` 和 `window.game` 查看状态。
+想加关卡，往 `STAGES` 里加一行；星级门槛不写的话由 `autoStars()` 按球数和难度估算。
 
-手感辅助按关卡写在 `LEVELS` 里：绿色松手区里的力度误差会被压到 7%（`sweet` / `SQUASH`）；方向差得不多时会往正确方向吸一点（`assist`）；预测线前期长、后期短（`predict`）。
+### 接入广告（可选）
+
+宿主页面（小程序壳、App WebView）提供 `window.GameAds = { rewarded: () => Promise<boolean> }`，结算页就会出现“看广告 · 奖励翻倍”按钮。没有这个对象时按钮不显示，游戏完全一样。
 
 ### 部署
 
 纯静态文件，放到 GitHub Pages、Netlify、Vercel 或任何静态托管都可以。
 
+### 素材
+
+- 背景涂鸦墙：`assets/graffiti_wall.jpg`
+- 音效和背景音乐：`assets/sfx/`，用 ElevenLabs 生成
+
 ### 许可证
 
-[MIT](LICENSE)
+代码：[MIT](LICENSE)
 
 ---
 
 ## English
 
-A game from a Chinese short-video series that breaks down how games are made, rebuilt as a playable browser game. The whole game is one `index.html` rendered with [Three.js](https://threejs.org/) r160. Physics, collision, game feel and sound are hand-written: no physics engine, no build step.
+A basketball game from a Chinese short-video series that breaks down how games are made, rebuilt as a complete browser game. Rendered with [Three.js](https://threejs.org/) r160. Physics, collision and game feel are hand-written: no physics engine, no build step.
 
-**How to play**: Swipe up and let go when your finger is inside the green release zone. 2 points, +1 for a swish, 3 in a row turns on fireball (double points). It ramps up as the clock runs: first the hoop starts moving, wind only arrives in the second half, then the rim shrinks. Misses tell you whether power or direction was off.
+**How to play**: Swipe up and let go when your finger is inside the green release zone. Direction sets left/right, length sets power. 2 points, 3 from beyond the arc, +1 for a swish, 3 in a row turns on fireball (double points), money balls double again. Misses tell you whether power or direction was off.
 
-**Controls**: Touch in portrait on a phone; click and drag on desktop. Best scores are stored in your browser (localStorage).
+**What's in it**
 
-**What's inside**: projectile motion, the rim as a ring of colliders, backboard, a score sensor that only counts top-down entries, net sway, slow-mo.
+- **Campaign**: 30 levels in 3 chapters, 3 stars each, unlocked in order. Limited-ball, timed and multi-spot rack levels (a three-point contest), adding a moving hoop, wind, a smaller rim, money balls and swish-only rounds as you go.
+- **60-second challenge**: the original mode — the hoop speeds up, wind arrives, the rim shrinks. Chase a high score.
+- **Coins and skins**: earn coins in both modes, spend them on 8 cosmetic ball skins. Daily login reward with a streak bonus.
+- **Feel**: perfect-release cue, swish slow-mo, camera push on makes, rim flash, ball trail, fireball, haptics.
+- **Sound**: recorded-style SFX (swish, clank, backboard, bounce, crowd) and a music loop, each with its own toggle.
+
+**Controls**: Touch in portrait on a phone; click and drag on desktop. `Esc` pauses. Progress is stored in your browser (localStorage).
 
 ### Run locally
 
-It uses ES modules and an import map, so serve it over HTTP (opening the file directly won't work):
+It uses ES modules and an import map, so serve it over HTTP:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Then open <http://localhost:8000/>. Three.js loads from the jsDelivr CDN, so the first load needs a network connection. Add `?q=1` to force full-resolution rendering (by default it scales with the screen).
+Then open <http://localhost:8000/>. Add `?q=1` to force full-resolution rendering.
 
 ### Code layout
 
-Everything is in `index.html`: styles and menus first, then a script split into 10 numbered sections, each opened by a `═══ N. … ═══` divider comment:
+`shell.js` / `shell.css` are shared across the games in this series (save data, audio, haptics, rewarded-ad hook, screens). `index.html` is the game itself in 11 numbered sections; add a level by adding a row to `STAGES` (star targets default to `autoStars()`).
 
-1. shell (render quality, best score, pause / mute)
-2. constants
-3. physics (render-independent, can run headless)
-4. WebAudio synthesized sounds
-5. textures (ball, floor and backboard drawn on canvas; the graffiti backdrop is `assets/graffiti_wall.jpg`)
-6. particles
-7. court
-8. game rules and the `LEVELS` difficulty table
-9. HUD overlay (timer, wind, power bar, tips)
-10. input and main loop
+### Ads (optional)
 
-In the console, `window.app` and `window.game` expose the live state for debugging.
+If the host page provides `window.GameAds = { rewarded: () => Promise<boolean> }`, the result screen shows a "watch an ad to double the reward" button. Without it the button is hidden.
 
-The assists are tuned per level in `LEVELS`: inside the green zone the power error is squashed to 7% (`sweet` / `SQUASH`), near-miss directions are pulled toward the right one (`assist`), and the prediction line is long early and short later (`predict`).
+### Assets
 
-### Deploy
-
-Static files only: GitHub Pages, Netlify, Vercel or any static host.
+Graffiti wall: `assets/graffiti_wall.jpg`. Sound effects and music in `assets/sfx/` were generated with ElevenLabs.
 
 ### License
 
-[MIT](LICENSE)
+Code: [MIT](LICENSE)

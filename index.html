@@ -4,135 +4,172 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#07090f">
-<meta name="description" content="60 秒投篮机：滑动投篮的 Three.js 小游戏，自写物理、篮筐碰撞和手感反馈。">
-<title>60 秒投篮机 · Hoop Rush</title>
+<meta name="description" content="街头投篮王：滑动投篮的 Three.js 小游戏。30 个关卡、三分大赛、移动篮筐和风，外加 60 秒挑战模式。">
+<title>街头投篮王 · Hoop Rush</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏀</text></svg>">
+<link rel="stylesheet" href="shell.css">
 <style>
-/* 外壳样式：9:16 竖屏舞台 + 菜单浮层 */
-:root { --bg: #07090f; --acc: #ff7a2f; --ink: #fff; --dim: rgba(255,255,255,.66); }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
-  font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
-  -webkit-user-select: none; user-select: none; overscroll-behavior: none; }
-body { display: flex; align-items: center; justify-content: center; }
-
-#stage { position: relative; container-type: size;
-  width: min(100vw, 100dvh * 9 / 16); height: min(100dvh, 100vw * 16 / 9); }
-#out { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-#out:active { cursor: grabbing; }
-
-/* 右上角小按钮 */
-#chrome { position: absolute; top: 2.2cqh; right: 3cqw; display: flex; gap: 2cqw; z-index: 5; }
-#chrome button { width: 10cqw; height: 10cqw; border-radius: 50%; border: 1px solid rgba(255,255,255,.22);
-  background: rgba(10,14,24,.55); color: #fff; font-size: 4.6cqw; cursor: pointer; display: grid; place-items: center;
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-#chrome button:hover { border-color: var(--acc); }
-body:not(.playing) #pauseBtn { display: none; }
-
-/* 浮层：开始 / 暂停 / 结束 */
-.overlay { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
-  background: rgba(5,8,16,.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  opacity: 0; pointer-events: none; transition: opacity .25s ease; }
-.overlay.show { opacity: 1; pointer-events: auto; }
-.card { width: 84cqw; text-align: center; transform: translateY(2cqh) scale(.97); transition: transform .35s cubic-bezier(.2,.9,.3,1.2); }
-.overlay.show .card { transform: none; }
-.tag { display: inline-block; padding: .6cqh 3cqw; border-radius: 99px; background: var(--acc); color: #160a03;
-  font-weight: 900; font-size: 3.4cqw; letter-spacing: .05em; }
-.card h1 { margin: 2cqh 0 0; font-size: 13cqw; font-weight: 900; line-height: 1.05; letter-spacing: .02em; }
-.card .en { margin: .6cqh 0 0; color: var(--dim); font-size: 3.6cqw; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
-.how { list-style: none; padding: 0; margin: 4cqh 0 0; text-align: left; display: grid; gap: 1.4cqh; }
-.how li { display: flex; gap: 3cqw; align-items: flex-start; font-size: 3.9cqw; line-height: 1.45;
-  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 3.5cqw; padding: 1.4cqh 3.5cqw; }
-.how li b { color: var(--acc); }
-.how li small { display: block; color: var(--dim); font-size: 3.1cqw; }
-.how .ic { font-size: 5.4cqw; line-height: 1.2; }
-.primary { margin-top: 4.5cqh; width: 100%; padding: 2.2cqh 0; border: 0; border-radius: 99px; cursor: pointer;
-  background: var(--acc); color: #160a03; font: 900 5.6cqw/1 inherit; letter-spacing: .1em;
-  box-shadow: 0 1cqh 4cqh color-mix(in srgb, var(--acc) 45%, transparent); transition: transform .12s; }
-.primary:active { transform: scale(.97); }
-.ghost { margin-top: 1.6cqh; width: 100%; padding: 1.8cqh 0; border-radius: 99px; cursor: pointer;
-  background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.3); font: 700 4.2cqw/1 inherit; }
-.best { margin: 2.4cqh 0 0; color: var(--dim); font-size: 3.6cqw; }
-.best b { color: #ffd24a; font-size: 4.4cqw; }
-
-.big { margin: 1cqh 0 0; font-size: 24cqw; font-weight: 900; line-height: 1; color: #fff;
-  text-shadow: 0 0 6cqw color-mix(in srgb, var(--acc) 70%, transparent); }
-.newbest { display: none; margin-top: 1cqh; color: #ffd24a; font-weight: 900; font-size: 4.4cqw; }
-.newbest.on { display: block; animation: pop .5s cubic-bezier(.2,.9,.3,1.4); }
-@keyframes pop { from { transform: scale(.4); opacity: 0; } }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2cqw; margin-top: 3.5cqh; }
-.stats div { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 3cqw; padding: 1.6cqh 0; }
-.stats b { display: block; font-size: 6.4cqw; font-weight: 900; }
-.stats span { color: var(--dim); font-size: 3.1cqw; }
-
-@media (prefers-reduced-motion: reduce) { .overlay, .card { transition: none; } .newbest.on { animation: none; } }
+:root { --acc: #ff7a2f; --ink-on-acc: #1e0c02; }
+#home .ball-hero { width: 34cqw; height: 34cqw; margin: 0 auto 2cqh; border-radius: 50%; background: #e87530;
+  box-shadow: inset -3cqw -4cqw 6cqw rgba(0,0,0,.5), inset 2cqw 2cqw 4cqw rgba(255,255,255,.22), 0 3cqh 6cqh rgba(255,110,30,.3);
+  animation: dribble 1.1s cubic-bezier(.5,0,.5,1) infinite alternate; }
+@keyframes dribble { from { transform: translateY(-1.6cqh); } to { transform: translateY(1.2cqh) scaleY(.97); } }
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
 </head>
-<body>
+<body data-screen="home">
 <div id="stage">
   <canvas id="out"></canvas>
+  <div id="toasts"></div>
 
-  <div id="menu" class="overlay show">
-    <div class="card">
-      <span class="tag">游戏拆解 · 可玩版</span>
-      <h1>60 秒投篮机</h1>
+  <div id="hudBtns">
+    <button class="icon-btn" id="pauseBtn" aria-label="暂停 Pause">⏸</button>
+  </div>
+
+  <!-- 首页 -->
+  <section id="home" class="screen dim show">
+    <div class="topbar">
+      <span class="coins" id="homeCoins"><span class="coin">¥</span><span class="n">0</span></span>
+      <span class="sp"></span>
+      <button class="icon-btn" id="dailyBtn" aria-label="每日奖励 Daily reward">🎁</button>
+      <button class="icon-btn" id="settingsBtn" aria-label="设置 Settings">⚙️</button>
+    </div>
+    <div class="logo">
+      <div class="ball-hero" aria-hidden="true"></div>
+      <span class="kicker">30 关 · 三分大赛 · 60 秒挑战</span>
+      <h1>街头投篮王</h1>
       <p class="en">Hoop Rush</p>
-      <ul class="how">
-        <li><span class="ic">👆</span><span>按住<b>向上滑动</b>，滑进<b>绿色松手区</b>就松手：方向定角度，长度定力度<small>Swipe up and let go inside the green zone.</small></span></li>
-        <li><span class="ic">🎯</span><span>进球 2 分，<b>空心 +1</b>，连进 3 球变<b>火球</b>得分翻倍<small>Swish +1. 3 in a row = fireball, double points.</small></span></li>
-        <li><span class="ic">📈</span><span>越往后越难：篮筐先动起来，后半场才起风、篮筐变小<small>The hoop starts moving; wind and a smaller rim come later.</small></span></li>
-      </ul>
-      <button class="primary" id="startBtn">开始 START</button>
-      <p class="best">最高分 BEST <b id="bestMenu">0</b></p>
     </div>
-  </div>
-
-  <div id="paused" class="overlay">
-    <div class="card">
-      <h1>暂停</h1><p class="en">Paused</p>
-      <button class="primary" id="resumeBtn">继续 RESUME</button>
-      <button class="ghost" id="quitBtn">回到菜单 Menu</button>
-    </div>
-  </div>
-
-  <div id="over" class="overlay">
-    <div class="card">
-      <span class="tag">时间到 · TIME UP</span>
-      <div class="big" id="finalScore">0</div>
-      <div class="newbest" id="newBest">新纪录！NEW BEST</div>
-      <div class="stats">
-        <div><b id="stMakes">0/0</b><span>命中 Makes</span></div>
-        <div><b id="stSwish">0</b><span>空心 Swish</span></div>
-        <div><b id="stCombo">0</b><span>最高连击 Combo</span></div>
+    <div class="menu">
+      <button class="btn primary big" id="playBtn"><span class="col">闯关<small id="playSub">第 1 关</small></span></button>
+      <div class="row">
+        <button class="btn second" id="challengeBtn"><span class="col">⏱ 60 秒挑战<small id="challengeBest">最高 0</small></span></button>
+        <button class="btn second" id="shopBtn"><span class="col">🛒 球皮肤<small id="shopSub">8 款</small></span></button>
       </div>
-      <button class="primary" id="againBtn">再来一局 AGAIN</button>
-      <p class="best">最高分 BEST <b id="bestOver">0</b></p>
     </div>
-  </div>
+  </section>
+
+  <!-- 选关 -->
+  <section id="levels" class="screen solid">
+    <div class="topbar">
+      <button class="icon-btn" data-back="home" aria-label="返回 Back">←</button>
+      <span class="sp"></span>
+      <span class="coins" id="levelCoins"><span class="coin">¥</span><span class="n">0</span></span>
+    </div>
+    <div style="width:100%">
+      <h2>选择关卡</h2>
+      <div class="chapters" id="chapterTabs"></div>
+      <p class="chapter-info" id="chapterInfo"></p>
+      <div class="grid" id="levelGrid"></div>
+    </div>
+  </section>
+
+  <!-- 关卡说明 -->
+  <section id="brief" class="screen dim">
+    <div class="topbar"><button class="icon-btn" data-back="levels" aria-label="返回 Back">←</button></div>
+    <div class="panel brief">
+      <div class="num" id="briefNum">LEVEL 1</div>
+      <h2 id="briefName">新手上路</h2>
+      <p class="sub" id="briefGoal"></p>
+      <ul class="goal-list" id="briefStars"></ul>
+      <div class="mods" id="briefMods"></div>
+      <p class="tip" id="briefTip"></p>
+      <button class="btn primary big" id="briefGo" style="margin-top:3cqh">开始</button>
+    </div>
+  </section>
+
+  <!-- 暂停 -->
+  <section id="paused" class="screen dim">
+    <div class="panel" style="text-align:center">
+      <h2>暂停</h2>
+      <div class="menu" style="margin-top:3cqh">
+        <button class="btn primary" id="resumeBtn">继续</button>
+        <button class="btn second" id="restartBtn">重新开始</button>
+        <button class="btn second" id="quitBtn">退出</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 结算 -->
+  <section id="result" class="screen dim">
+    <div class="panel">
+      <div class="result-title" id="resTitle">过关！</div>
+      <div class="big-stars" id="resStars"><i class="star">★</i><i class="star mid">★</i><i class="star">★</i></div>
+      <div class="score-big" id="resScore">0</div>
+      <div class="score-sub" id="resSub">得分</div>
+      <div class="newbest" id="resBest">新纪录！</div>
+      <div class="stats">
+        <div><b id="stMakes">0/0</b><span>命中</span></div>
+        <div><b id="stSwish">0</b><span>空心</span></div>
+        <div><b id="stCombo">0</b><span>最高连进</span></div>
+      </div>
+      <div class="reward"><span class="coin">¥</span>+<span id="resCoins">0</span></div>
+      <div class="menu" style="margin-top:2.6cqh">
+        <button class="btn gold" id="adBtn" hidden>▶ 看广告 · 奖励翻倍</button>
+        <button class="btn primary" id="nextBtn">下一关</button>
+        <div class="row">
+          <button class="btn second" id="retryBtn">再来一次</button>
+          <button class="btn second" id="menuBtn">关卡</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 商店 -->
+  <section id="shop" class="screen solid">
+    <div class="topbar">
+      <button class="icon-btn" data-back="home" aria-label="返回 Back">←</button>
+      <span class="sp"></span>
+      <span class="coins" id="shopCoins"><span class="coin">¥</span><span class="n">0</span></span>
+    </div>
+    <div style="width:100%">
+      <h2>球皮肤</h2>
+      <p class="sub">只改外观，不影响手感。闯关和挑战都能赚金币。</p>
+      <div class="shop-grid" id="shopGrid"></div>
+    </div>
+  </section>
+
+  <!-- 设置 -->
+  <section id="settings" class="screen dim">
+    <div class="topbar"><button class="icon-btn" data-back="home" aria-label="返回 Back">←</button></div>
+    <div class="panel">
+      <h2>设置</h2>
+      <div style="margin-top:2cqh">
+        <div class="toggle">音乐<button class="switch" id="swMusic" aria-label="音乐"></button></div>
+        <div class="toggle">音效<button class="switch" id="swSfx" aria-label="音效"></button></div>
+        <div class="toggle">震动<button class="switch" id="swHaptic" aria-label="震动"></button></div>
+      </div>
+      <button class="btn second" id="resetBtn" style="margin-top:2.4cqh;font-size:3.8cqw">清除存档</button>
+      <p class="credits">操作：按住向上滑，滑进绿色区域松手。<br>代码 MIT 开源 · 3D 用 Three.js</p>
+    </div>
+  </section>
+
+  <div id="loading"><div style="text-align:center"><div style="font-size:12cqw">🏀</div><div class="bar"><i></i></div></div></div>
 </div>
 
 <script type="module">
-// 60 秒投篮机 · Hoop Rush
+// 街头投篮王 · Hoop Rush
 //
 // 文件从上到下：
-//   1. 外壳     画质、最高分、浮层、暂停 / 静音按钮
+//   1. 外壳     存档、音频、震动、广告接口都在 shell.js；这里只放画质和常量
 //   2. 常量     球场尺寸、球和篮筐的大小
 //   3. 物理     stepBall() 推进一小步；simulate() 无头跑完整条弧线
-//   4. 音效     全部用 WebAudio 现场合成，没有音频文件
-//   5. 贴图     篮球、地板、篮板用 canvas 画；背景涂鸦墙是一张图（assets/graffiti_wall.jpg）
-//   6. 粒子     进球火花、火球尾焰
-//   7. 球场     Court：3D 场景 + 一颗球的状态和事件处理
-//   8. 游戏规则 难度表 LEVELS、滑动 → 出手速度、得分、计时
-//   9. 画面叠加 倒计时、风、松手区、力度条、没进的提示
-//  10. 输入和主循环
+//   4. 音效     assets/sfx 里的音频文件，按事件挑一个播放
+//   5. 贴图     篮球（每款皮肤一种画法）、地板、篮板用 canvas 画；背景涂鸦墙是一张图
+//   6. 粒子     进球火花、火球尾焰、拖尾
+//   7. 球场     Court：3D 场景、投篮点和镜头、一颗球的状态和事件处理
+//   8. 关卡     30 关的关卡表 STAGES、60 秒挑战的难度表 CHALLENGE、星级和金币
+//   9. 画面叠加 分数、目标进度、时间 / 剩余球数、风、松手区、力度条、提示
+//  10. 页面     首页、选关、商店、设置、结算
+//  11. 输入和主循环
 //
-// 坐标系：米为单位，y 向上，球员朝 -z 方向投篮。
+// 坐标系：米为单位，y 向上，篮筐在 -z 方向。
 // 2D 叠加层用 1080×1920 的“逻辑像素”，实际分辨率由 quality() 决定。
 
 import * as THREE from 'three';
+import { Save, Audio, Haptics, Ads, $, showScreen, countUp, toast, sleep, starsHTML, today } from './shell.js';
 
 // ═════════════════════════ 1. 外壳 ═════════════════════════
 
@@ -149,56 +186,19 @@ function quality() {
   return Math.round(q * 100) / 100;
 }
 
-/** 最高分存在 localStorage；隐私模式下读写失败就当没有。 */
-const best = {
-  get(key) {
-    try { return +localStorage.getItem('gd:' + key) || 0; } catch { return 0; }
-  },
-  set(key, value) {
-    try { localStorage.setItem('gd:' + key, String(value)); } catch { /* 隐私模式 */ }
-  },
-};
-
-/** 显示某个浮层（menu / paused / over），传 null 表示进入游戏画面。 */
-function show(id) {
-  for (const o of document.querySelectorAll('.overlay')) {
-    o.classList.toggle('show', o.id === id);
-    o.inert = o.id !== id;
-  }
-  document.body.classList.toggle('playing', !id);
-}
-
-/** 右上角的暂停 + 静音按钮；切到后台时自动暂停。 */
-function chrome({ onMute, onPause, canPause }) {
-  const wrap = document.createElement('div');
-  wrap.id = 'chrome';
-  wrap.innerHTML =
-    '<button id="pauseBtn" aria-label="暂停 Pause">⏸</button>' +
-    '<button id="muteBtn" aria-label="静音 Mute">🔊</button>';
-  document.getElementById('stage').appendChild(wrap);
-
-  let muted = false;
-  try { muted = localStorage.getItem('gd:muted') === '1'; } catch {}
-  const muteBtn = wrap.querySelector('#muteBtn');
-  const apply = () => {
-    muteBtn.textContent = muted ? '🔇' : '🔊';
-    onMute(muted);
-  };
-  muteBtn.addEventListener('click', e => {
-    e.stopPropagation();
-    muted = !muted;
-    try { localStorage.setItem('gd:muted', muted ? '1' : '0'); } catch {}
-    apply();
-  });
-  wrap.querySelector('#pauseBtn').addEventListener('click', e => {
-    e.stopPropagation();
-    onPause();
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && canPause()) onPause();
-  });
-  apply();
-}
+const save = new Save('hoop', {
+  coins: 0,
+  stars: [],              // 每关拿到的星数
+  bestScore: [],          // 每关最高分
+  challengeBest: 0,
+  skins: ['classic'],     // 已买的皮肤
+  skin: 'classic',
+  music: true, sfx: true, haptics: true,
+  daily: { last: '', streak: 0 },
+  seenTutorial: false,
+});
+// 旧版只存了一个最高分
+try { const old = +localStorage.getItem('gd:basketball'); if (old > save.get('challengeBest')) save.set('challengeBest', old); } catch {}
 
 // ═════════════════════════ 2. 常量 ═════════════════════════
 
@@ -207,11 +207,12 @@ const G = 9.8;                            // 重力加速度 m/s²
 const BALL_R = 0.12;                      // 篮球半径
 const RIM_TUBE = 0.012;                   // 篮筐铁圈的粗细（半径）
 const RIM_R = 0.2286;                     // 标准篮筐内半径
-const RIM_R_SMALL = 0.205;                // 后期“篮筐变小”时的半径
+const RIM_R_SMALL = 0.205;                // “篮筐变小”时的半径
 const BOARD_OFF = 0.38;                   // 篮筐中心到篮板正面的距离
 const HOOP0 = { x: 0, y: 3.05, z: -5 };   // 篮筐中心（不移动时）
-const P0 = { x: 0, y: 1.3, z: -0.6 };     // 出手点
-const WIND = 1.4;                         // 风力加速度 m/s²（难度表里的 wind 是它的倍数）
+const P0 = { x: 0, y: 1.3, z: -0.6 };     // 罚球线出手点
+const THREE_PT = 6.7;                     // 出手点离篮筐（水平）超过这个距离算三分
+const WIND = 1.4;                         // 风力加速度 m/s²（关卡里的 wind 是它的倍数）
 const PHYS_DT = 1 / 240;                  // 物理子步长
 const FONT = '-apple-system, "PingFang SC", "Helvetica Neue", sans-serif';
 
@@ -391,105 +392,38 @@ function aimSwish(hoop, from = P0) {
   return fallback || aimV(from, { x: hoop.cx, y: hoop.cy, z: hoop.cz }, 1.1, hoop.wind);
 }
 
-// ═════════════════════════ 4. 音效（WebAudio 合成）═════════════════════════
+
+// ═════════════════════════ 4. 音效 ═════════════════════════
+//
+// 音频文件在 assets/sfx/，由 shell.js 的 Audio 解码和播放。每个游戏事件对应一个函数，
+// 音量和音高跟着撞击速度走：轻碰小声、重砸大声，每次播放的音高也会随机差一点。
+
+const audio = new Audio('assets/sfx/',
+  ['bounce', 'buzzer', 'clank', 'ding', 'pop', 'riser', 'swish', 'thud', 'whoosh', 'boom', 'slam', 'cheer', 'oh', 'whistle'],
+  { music: 'bgm', sfxOn: save.get('sfx'), musicOn: save.get('music') });
+Haptics.on = save.get('haptics');
 
 const Sound = {
-  ctx: null, master: null, noiseBuffer: null, muted: false,
-
-  /** 浏览器要求用户点过之后才能出声，所以第一次点击时再初始化。 */
-  init() {
-    if (this.ctx) { this.ctx.resume(); return; }
-    const c = this.ctx = new AudioContext();
-    this.master = c.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.9;
-    this.master.connect(c.destination);
-    // 1.2 秒白噪声，摩擦声、风声、闷响都从它滤出来
-    const n = c.sampleRate * 1.2;
-    this.noiseBuffer = c.createBuffer(1, n, c.sampleRate);
-    const data = this.noiseBuffer.getChannelData(0);
-    for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+  init() { audio.unlock(); },
+  whoosh(power = 1) { audio.play('whoosh', { vol: 0.5 + 0.3 * power, rate: 0.9 + 0.2 * power }); },
+  swish(clean) {
+    audio.play('swish', { vol: clean ? 1.2 : 0.9, rate: clean ? 1 : 0.92 });
   },
-  setMuted(m) {
-    this.muted = m;
-    if (this.master) this.master.gain.value = m ? 0 : 0.9;
-  },
-
-  /** 音量包络：attack 秒内升到 peak，再在 dur 秒内衰减到无声。 */
-  envelope(gain, t, attack, peak, dur) {
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(peak, t + attack);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  },
-  /** 滤波噪声，滤波频率从 f0 滑到 f1。 */
-  noise(filterType, f0, f1, q, peak, dur, attack = 0.01) {
-    if (!this.ctx) return;
-    const c = this.ctx, t = c.currentTime;
-    const src = c.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    const filter = c.createBiquadFilter();
-    filter.type = filterType;
-    filter.Q.value = q;
-    filter.frequency.setValueAtTime(f0, t);
-    filter.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    const gain = c.createGain();
-    this.envelope(gain, t, attack, peak, dur);
-    src.connect(filter).connect(gain).connect(this.master);
-    src.start(t);
-    src.stop(t + dur + 0.05);
-  },
-  /** 振荡器音调，频率从 f0 滑到 f1。 */
-  tone(wave, f0, f1, peak, dur, attack = 0.005, delay = 0) {
-    if (!this.ctx) return;
-    const c = this.ctx, t = c.currentTime + delay;
-    const osc = c.createOscillator();
-    osc.type = wave;
-    osc.frequency.setValueAtTime(f0, t);
-    osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    const gain = c.createGain();
-    this.envelope(gain, t, attack, peak, dur);
-    osc.connect(gain).connect(this.master);
-    osc.start(t);
-    osc.stop(t + dur + 0.05);
-  },
-
-  swish() {    // 刷网
-    this.noise('bandpass', 4200, 900, 1.2, 0.55, 0.38, 0.02);
-    this.noise('highpass', 6000, 3000, 0.5, 0.12, 0.25, 0.01);
-  },
-  whoosh() {   // 出手
-    this.noise('bandpass', 500, 1600, 2, 0.12, 0.22, 0.04);
-  },
-  clank(speed) {   // 打铁：几个不成整数倍的频率叠在一起，听起来像金属
-    const p = Math.min(0.5, 0.12 + speed * 0.06);
-    this.tone('triangle', 540, 520, p, 0.45);
-    this.tone('sine', 1370, 1340, p * 0.6, 0.3);
-    this.tone('square', 2210, 2200, p * 0.08, 0.15);
-  },
-  thud(speed) {    // 打板
-    const p = Math.min(0.5, 0.1 + speed * 0.05);
-    this.noise('lowpass', 900, 200, 1, p, 0.16);
-    this.tone('sine', 130, 70, p, 0.18);
-  },
-  bounce(speed) {  // 落地
-    const p = Math.min(0.6, 0.08 + speed * 0.06);
-    this.tone('sine', 150, 60, p, 0.16);
-    this.noise('lowpass', 500, 150, 1, p * 0.6, 0.08);
-  },
-  ding() {     // 连进：大三和弦琶音
-    this.tone('sine', 880, 880, 0.18, 0.35);
-    this.tone('sine', 1320, 1320, 0.14, 0.4, 0.005, 0.08);
-    this.tone('sine', 1760, 1760, 0.12, 0.5, 0.005, 0.16);
-  },
-  buzzer() {   // 终场哨
-    this.tone('sawtooth', 196, 196, 0.16, 1.0, 0.01);
-    this.tone('square', 233, 233, 0.08, 1.0, 0.01);
-  },
-  pop() {      // 升级 / 火球
-    this.tone('sine', 600, 900, 0.15, 0.12);
-  },
-  zoneTick() { // 手指滑进松手区
-    this.tone('sine', 1250, 1650, 0.07, 0.07);
-  },
+  clank(speed) { audio.play('clank', { vol: Math.min(1.3, 0.35 + speed * 0.22), rate: 0.9 + Math.random() * 0.2, gap: 0.05 }); },
+  thud(speed) { audio.play('thud', { vol: Math.min(1.2, 0.3 + speed * 0.12), gap: 0.05 }); },
+  bounce(speed) { audio.play('bounce', { vol: Math.min(1, 0.12 + speed * 0.12), rate: 0.85 + Math.min(0.35, speed * 0.05), gap: 0.06 }); },
+  combo(n) { audio.play('ding', { vol: 0.55, rate: Math.min(1.6, 0.9 + n * 0.08), vary: 0 }); },
+  fire() { audio.play('riser', { vol: 0.8 }); audio.play('cheer', { vol: 0.6, delay: 0.15 }); },
+  money() { audio.play('slam', { vol: 0.9 }); audio.play('ding', { vol: 0.6, rate: 1.5, delay: 0.05 }); },
+  crowdOh() { audio.play('oh', { vol: 0.45 }); },
+  cheer(vol = 0.8) { audio.play('cheer', { vol }); },
+  buzzer() { audio.play('buzzer', { vol: 1 }); },
+  whistle() { audio.play('whistle', { vol: 0.55 }); },
+  boom() { audio.play('boom', { vol: 0.7 }); },
+  star(i) { audio.play('ding', { vol: 0.8, rate: 1 + i * 0.25, vary: 0 }); },
+  ui() { audio.play('pop', { vol: 0.6, rate: 1.1 }); },
+  coin() { audio.play('pop', { vol: 0.5, rate: 1.7, gap: 0.06 }); },
+  zoneTick() { audio.play('pop', { vol: 0.35, rate: 1.9, vary: 0 }); },
 };
 
 // ═════════════════════════ 5. 程序化贴图 ═════════════════════════
@@ -508,38 +442,82 @@ function toTexture(canvas, anisotropy = 1) {
   return t;
 }
 
-/** 篮球：橙色底 + 颗粒 + 黑色缝线（球面 UV 展开后的样子）。 */
-function ballTexture() {
-  const c = makeCanvas(1024, 512), g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, '#e87530');
-  grad.addColorStop(1, '#c9581a');
+/**
+ * 球皮肤。base 是上下渐变的两种颜色，seam 是缝线颜色；pattern 给特殊花纹。
+ * rough / metal 是材质参数，trail 是飞行拖尾的颜色，price 是商店价格。
+ */
+const SKINS = [
+  { id: 'classic', name: '经典',   price: 0,    base: ['#e87530', '#c9581a'], seam: '#1c0e06', trail: [1, 0.6, 0.25] },
+  { id: 'street',  name: '黑金街球', price: 300,  base: ['#33333a', '#16161a'], seam: '#e8b923', trail: [1, 0.8, 0.2] },
+  { id: 'ice',     name: '冰霜',   price: 400,  base: ['#aeeeff', '#3aa6e0'], seam: '#0b3550', trail: [0.5, 0.9, 1] },
+  { id: 'lava',    name: '熔岩',   price: 500,  base: ['#ff5a1c', '#8a1200'], seam: '#ffd04a', trail: [1, 0.35, 0.05], glow: 0xff3300 },
+  { id: 'melon',   name: '西瓜',   price: 600,  base: ['#4fbf4a', '#2d8a2a'], seam: '#163d12', pattern: 'melon', trail: [0.5, 1, 0.4] },
+  { id: 'rainbow', name: '彩虹',   price: 800,  base: ['#ff4f7b', '#7b4fff'], seam: '#ffffff', pattern: 'rainbow', trail: [1, 0.5, 1] },
+  { id: 'galaxy',  name: '星空',   price: 1000, base: ['#3b1d7a', '#0b0420'], seam: '#b79bff', pattern: 'stars', trail: [0.7, 0.55, 1], glow: 0x4422aa },
+  { id: 'gold',    name: '黄金',   price: 1500, base: ['#ffe27a', '#c98a00'], seam: '#6a4300', rough: 0.28, metal: 0.85, trail: [1, 0.85, 0.3] },
+];
+const skinById = id => SKINS.find(s => s.id === id) || SKINS[0];
+
+/** 篮球：底色 + 颗粒 + 缝线（球面 UV 展开后的样子）。 */
+function ballCanvas(skin, w = 1024) {
+  const h = w / 2, k = w / 1024;
+  const c = makeCanvas(w, h), g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, skin.base[0]);
+  grad.addColorStop(1, skin.base[1]);
   g.fillStyle = grad;
-  g.fillRect(0, 0, 1024, 512);
-  for (let i = 0; i < 14000; i++) {
-    g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,.09)' : 'rgba(255,215,170,.08)';
-    g.fillRect(Math.random() * 1024, Math.random() * 512, 2, 2);
+  g.fillRect(0, 0, w, h);
+
+  if (skin.pattern === 'rainbow') {
+    const hues = ['#ff4f6d', '#ff9f43', '#ffe14d', '#3ddc84', '#4fb4ff', '#9b6bff'];
+    hues.forEach((col, i) => { g.fillStyle = col; g.fillRect(i * w / 6, 0, w / 6 + 1, h); });
+  } else if (skin.pattern === 'melon') {
+    g.fillStyle = '#1f6b1c';
+    for (let i = 0; i < 16; i++) {
+      g.beginPath();
+      for (let y = 0; y <= h; y += 8) {
+        const x = i * w / 16 + Math.sin(y / h * Math.PI * 6 + i) * 10 * k;
+        if (y === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      for (let y = h; y >= 0; y -= 8) g.lineTo(i * w / 16 + 22 * k + Math.sin(y / h * Math.PI * 6 + i) * 10 * k, y);
+      g.fill();
+    }
+  } else if (skin.pattern === 'stars') {
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = `rgba(255,255,255,${0.3 + Math.random() * 0.7})`;
+      const r = Math.random() < 0.08 ? 3.2 * k : 1.3 * k;
+      g.beginPath(); g.arc(Math.random() * w, Math.random() * h, r, 0, Math.PI * 2); g.fill();
+    }
   }
-  g.strokeStyle = '#1c0e06';
-  g.lineWidth = 9;
+  for (let i = 0; i < 14000 * k * k; i++) {
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,.09)' : 'rgba(255,235,200,.07)';
+    g.fillRect(Math.random() * w, Math.random() * h, 2 * k, 2 * k);
+  }
+  g.strokeStyle = skin.seam;
+  g.lineWidth = 9 * k;
   g.lineCap = 'round';
   const line = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-  line(0, 256, 1024, 256);
-  line(256, 0, 256, 512);
-  line(768, 0, 768, 512);
+  line(0, h / 2, w, h / 2);
+  line(w / 4, 0, w / 4, h);
+  line(w * 3 / 4, 0, w * 3 / 4, h);
   // 两条弯曲的缝线
-  for (const offset of [0, 512, 1024]) {
+  for (const offset of [0, w / 2, w]) {
     for (const sign of [1, -1]) {
       g.beginPath();
-      for (let x = -256; x <= 256; x += 4) {
-        const y = 256 + sign * 175 * Math.cos((x / 256) * Math.PI / 2);
-        if (x === -256) g.moveTo(offset + x, y);
+      for (let x = -w / 4; x <= w / 4; x += 4 * k) {
+        const y = h / 2 + sign * h * 0.342 * Math.cos((x / (w / 4)) * Math.PI / 2);
+        if (x === -w / 4) g.moveTo(offset + x, y);
         else g.lineTo(offset + x, y);
       }
       g.stroke();
     }
   }
-  return toTexture(c, 8);
+  return c;
+}
+
+const ballTexCache = {};
+function ballTexture(skin) {
+  return ballTexCache[skin.id] ||= toTexture(ballCanvas(skin), 8);
 }
 
 /** 木地板 + 球场线。贴图覆盖 24m × 24m，X()/Z() 把米换算成像素。 */
@@ -617,7 +595,8 @@ function dotTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-const TEX = { ball: ballTexture(), floor: floorTexture(), board: boardTexture(), dot: dotTexture() };
+
+const TEX = { floor: floorTexture(), board: boardTexture(), dot: dotTexture() };
 
 // ═════════════════════════ 6. 粒子 ═════════════════════════
 //
@@ -704,6 +683,7 @@ class Particles {
   }
 }
 
+
 // ═════════════════════════ 7. 球场 ═════════════════════════
 //
 // WebGL 先画到一张离屏 canvas，再和 2D 叠加层一起合成到页面上的 #out。
@@ -719,9 +699,18 @@ renderer.toneMappingExposure = 1.05;
 const out = document.getElementById('out');
 const ctx = out.getContext('2d');
 
-const CAMERA = { pos: new THREE.Vector3(0, 1.8, 3.2), look: new THREE.Vector3(0, 2.39, -4), fov: 40 };
 const NET_ROWS = 6, NET_SEGS = 16;
 const tmpV = new THREE.Vector3();
+
+/**
+ * 三个章节的灯光：黄昏街场、夜场霓虹、冠军之夜。
+ * 只改颜色和亮度，场景本身不变。
+ */
+const THEMES = [
+  { bg: 0x1a1210, hemiSky: 0xffd2a8, hemiGround: 0x3a2614, hemi: 1.2, key: 0xffe2bf, keyI: 2.5, spot: 0xffcf99, spotI: 70, wall: 0x8a7468, crowd: [1, 0.62, 0.35], exposure: 1.08 },
+  { bg: 0x0a0b1c, hemiSky: 0x9fb4ff, hemiGround: 0x241438, hemi: 1.0, key: 0xcfd8ff, keyI: 2.1, spot: 0xff7adf, spotI: 95, wall: 0x5b5f86, crowd: [0.55, 0.6, 1], exposure: 1.02 },
+  { bg: 0x0d0a06, hemiSky: 0xfff0d0, hemiGround: 0x3a2a10, hemi: 1.1, key: 0xffffff, keyI: 2.8, spot: 0xfff1cc, spotI: 130, wall: 0x6f6458, crowd: [1, 0.85, 0.45], exposure: 1.12 },
+];
 
 /**
  * 球场：3D 场景 + 当前这颗球。
@@ -733,7 +722,9 @@ class Court {
     scene.background = new THREE.Color(0x0a0e18);
     scene.fog = new THREE.Fog(0x0a0e18, 13, 32);
 
-    this.camera = new THREE.PerspectiveCamera(CAMERA.fov, W / H, 0.05, 120);
+    this.camera = new THREE.PerspectiveCamera(40, W / H, 0.05, 120);
+    this.camPos = new THREE.Vector3();
+    this.camLook = new THREE.Vector3();
     this.buildLights();
     this.buildFloor();
     this.buildWalls();
@@ -745,21 +736,26 @@ class Court {
 
     this.R = 0;
     this.setRim(RIM_R);
+    this.spot = { ...P0 };
+    this.setSpot(P0, true);
+    this.setSkin(skinById(save.get('skin')));
+    this.setTheme(0);
     this.reset();
   }
 
   buildLights() {
     const s = this.scene;
-    s.add(new THREE.HemisphereLight(0xc4d6ff, 0x3a2614, 1.1));
-    const key = new THREE.DirectionalLight(0xffffff, 2.4);
+    this.hemi = new THREE.HemisphereLight(0xc4d6ff, 0x3a2614, 1.1);
+    s.add(this.hemi);
+    const key = this.key = new THREE.DirectionalLight(0xffffff, 2.4);
     key.position.set(3, 9, 3);
     key.target.position.set(0, 0, -4);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
-    Object.assign(key.shadow.camera, { left: -6, right: 6, top: 8, bottom: -8, near: 1, far: 25 });
+    Object.assign(key.shadow.camera, { left: -8, right: 8, top: 9, bottom: -9, near: 1, far: 28 });
     key.shadow.bias = -0.0005;
     s.add(key, key.target);
-    const spot = new THREE.SpotLight(0xffe0bb, 90, 20, 0.45, 0.6, 2);   // 打在篮筐上的顶灯
+    const spot = this.spotLight = new THREE.SpotLight(0xffe0bb, 90, 20, 0.45, 0.6, 2);   // 打在篮筐上的顶灯
     spot.position.set(0, 9.5, -2.5);
     spot.target.position.set(0, 2.6, -5);
     s.add(spot, spot.target);
@@ -775,43 +771,46 @@ class Court {
     this.scene.add(floor);
   }
 
-  /** 涂鸦墙：背后一面、左边一面。不受光照和雾影响，颜色压暗一点，免得抢了篮筐的风头。 */
+  /** 涂鸦墙：背后、左边、右边各一面。不受光照和雾影响，颜色由章节主题决定。 */
   buildWalls() {
     const tex = new THREE.TextureLoader().load('assets/graffiti_wall.jpg');
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0x6f6f78, fog: false });
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(15, 10), mat);
-    back.position.set(0, 5, -10.5);
+    const mat = this.wallMat = new THREE.MeshBasicMaterial({ map: tex, color: 0x6f6f78, fog: false });
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), mat);
+    back.position.set(0, 6, -11);
     const left = new THREE.Mesh(new THREE.PlaneGeometry(24, 16), mat);
     left.rotation.y = Math.PI / 2;
-    left.position.set(-9, 8, -5);
+    left.position.set(-10, 8, -3);
+    const right = left.clone();
+    right.rotation.y = -Math.PI / 2;
+    right.position.x = 10;
     // 墙脚压一条暗带，让地板和墙的交界不那么硬
-    const skirt = new THREE.Mesh(new THREE.PlaneGeometry(15, 0.6),
+    const skirt = new THREE.Mesh(new THREE.PlaneGeometry(24, 0.6),
       new THREE.MeshBasicMaterial({ color: 0x05070c, transparent: true, opacity: 0.55, fog: false }));
-    skirt.position.set(0, 0.3, -10.49);
-    this.scene.add(back, left, skirt);
+    skirt.position.set(0, 0.3, -10.99);
+    this.scene.add(back, left, right, skirt);
   }
 
   /** 远处观众席的虚焦光斑。 */
   buildCrowdLights() {
-    const n = 160, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const n = 160, pos = new Float32Array(n * 3);
+    this.crowdCol = new Float32Array(n * 3);
+    this.crowdWarm = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 34;
       pos[i * 3 + 1] = 2 + Math.random() * 12;
       pos[i * 3 + 2] = -18 - Math.random() * 10;
-      const warm = Math.random();
-      col[i * 3] = 1;
-      col[i * 3 + 1] = 0.6 + warm * 0.3;
-      col[i * 3 + 2] = 0.35 + warm * 0.4;
+      this.crowdWarm[i] = Math.random();
     }
-    const geo = new THREE.BufferGeometry();
+    const geo = this.crowdGeo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    this.scene.add(new THREE.Points(geo, new THREE.PointsMaterial({
+    geo.setAttribute('color', new THREE.BufferAttribute(this.crowdCol, 3));
+    this.crowd = new THREE.Points(geo, new THREE.PointsMaterial({
       size: 0.9, map: TEX.dot, vertexColors: true, transparent: true,
       opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
-    })));
+    }));
+    this.scene.add(this.crowd);
   }
 
   /** 篮架。整组以篮筐中心为原点，移动篮筐时整组一起动。 */
@@ -821,7 +820,7 @@ class Court {
     this.scene.add(hoop);
 
     const dark = new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.5, metalness: 0.6 });
-    const orange = new THREE.MeshStandardMaterial({ color: 0xff4a1c, roughness: 0.35, metalness: 0.5 });
+    const orange = this.rimMat = new THREE.MeshStandardMaterial({ color: 0xff4a1c, roughness: 0.35, metalness: 0.5, emissive: 0xff2200, emissiveIntensity: 0 });
 
     const board = new THREE.Mesh(
       new THREE.BoxGeometry(1.83, 1.07, 0.05),
@@ -875,9 +874,44 @@ class Court {
   buildBall() {
     this.ballMesh = new THREE.Mesh(
       new THREE.SphereGeometry(BALL_R, 48, 32),
-      new THREE.MeshStandardMaterial({ map: TEX.ball, roughness: 0.75, emissive: 0xff4400, emissiveIntensity: 0 }));
+      new THREE.MeshStandardMaterial({ roughness: 0.75, emissive: 0xff4400, emissiveIntensity: 0 }));
     this.ballMesh.castShadow = true;
     this.scene.add(this.ballMesh);
+    // 金球外面套一圈发光的壳
+    this.halo = new THREE.Mesh(new THREE.SphereGeometry(BALL_R * 1.35, 24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.ballMesh.add(this.halo);
+  }
+
+  setSkin(skin) {
+    this.skin = skin;
+    const m = this.ballMesh.material;
+    m.map = ballTexture(skin);
+    m.roughness = skin.rough ?? 0.75;
+    m.metalness = skin.metal ?? 0;
+    m.needsUpdate = true;
+  }
+
+  setTheme(i) {
+    const T = THEMES[i] || THEMES[0];
+    this.scene.background.setHex(T.bg);
+    this.scene.fog.color.setHex(T.bg);
+    this.hemi.color.setHex(T.hemiSky);
+    this.hemi.groundColor.setHex(T.hemiGround);
+    this.hemi.intensity = T.hemi;
+    this.key.color.setHex(T.key);
+    this.key.intensity = T.keyI;
+    this.spotLight.color.setHex(T.spot);
+    this.spotLight.intensity = T.spotI;
+    this.wallMat.color.setHex(T.wall);
+    renderer.toneMappingExposure = T.exposure;
+    for (let i = 0; i < this.crowdWarm.length; i++) {
+      const w = this.crowdWarm[i];
+      this.crowdCol[i * 3] = T.crowd[0] * (0.8 + w * 0.2);
+      this.crowdCol[i * 3 + 1] = T.crowd[1] * (0.8 + w * 0.3);
+      this.crowdCol[i * 3 + 2] = T.crowd[2] * (0.7 + w * 0.4);
+    }
+    this.crowdGeo.attributes.color.needsUpdate = true;
   }
 
   /** 改篮筐半径：重建铁圈和连接件。 */
@@ -892,6 +926,34 @@ class Court {
     this.bracket.position.set(0, -0.01, -(BOARD_OFF + R) / 2);
   }
 
+  /**
+   * 换投篮点。镜头放在投篮人身后、朝着篮筐：离篮筐越远，镜头也跟着往后退一点。
+   * instant = false 时镜头平滑移过去。
+   */
+  setSpot(p, instant = false) {
+    this.spot = { x: p.x, y: P0.y, z: p.z };
+    const dx = HOOP0.x - p.x, dz = HOOP0.z - p.z, d = Math.hypot(dx, dz);
+    const ux = dx / d, uz = dz / d;
+    const back = 3.6 + (d - 4.4) * 0.15;
+    this.camTarget = {
+      pos: new THREE.Vector3(p.x - ux * back, 1.8 + (d - 4.4) * 0.08, p.z - uz * back),
+      look: new THREE.Vector3(HOOP0.x - ux * 1.0, 2.39, HOOP0.z - uz * 1.0),
+    };
+    if (instant) {
+      this.camPos.copy(this.camTarget.pos);
+      this.camLook.copy(this.camTarget.look);
+    }
+    if (!this.active) {
+      this.ball = { x: this.spot.x, y: this.spot.y, z: this.spot.z, vx: 0, vy: 0, vz: 0 };
+      this.appear = 0;
+    }
+  }
+
+  /** 出手点离篮筐的水平距离（米）。 */
+  get spotDist() {
+    return Math.hypot(HOOP0.x - this.spot.x, HOOP0.z - this.spot.z);
+  }
+
   /** 给物理用的篮筐参数（见第 3 节）。 */
   get hoopState() {
     const p = this.hoop.position;
@@ -904,7 +966,7 @@ class Court {
   }
 
   reset() {
-    this.ball = { x: P0.x, y: P0.y, z: P0.z, vx: 0, vy: 0, vz: 0 };
+    this.ball = { x: this.spot.x, y: this.spot.y, z: this.spot.z, vx: 0, vy: 0, vz: 0 };
     this.active = false;      // 球在飞或者在弹
     this.shot = null;         // 这一投的记录：碰了几次筐 / 板、进没进
     this.flightT = 0;
@@ -916,30 +978,35 @@ class Court {
     this.setFire(false);
     this.popups = [];
     this.shake = 0;
+    this.kick = 0;            // 镜头往前一顶（进球时）
     this.slowTimer = 0;
     this.timeScale = 1;
     this.phase = 0;           // 篮筐左右移动的相位
+    this.money = false;       // 当前这颗是金球
     this.hoop.position.x = HOOP0.x;
     this.particles.clear();
-    this.ballMesh.position.set(P0.x, P0.y, P0.z);
+    this.ballMesh.position.set(this.spot.x, this.spot.y, this.spot.z);
   }
 
   setFire(on) {
     this.fire = on;
     this.ballMesh.material.emissiveIntensity = on ? 0.9 : 0;
+    this.ballMesh.material.emissive.setHex(this.skin?.glow ?? 0xff4400);
   }
 
-  /** 以初速度 v 从出手点投出。 */
-  shoot(v) {
-    this.ball = { x: P0.x, y: P0.y, z: P0.z, vx: v.x, vy: v.y, vz: v.z };
+  /** 以初速度 v 从投篮点投出。 */
+  shoot(v, power = 1) {
+    this.ball = { x: this.spot.x, y: this.spot.y, z: this.spot.z, vx: v.x, vy: v.y, vz: v.z };
     this.active = true;
     this.flightT = 0;
     this.spin = -9;           // 后旋
     this.restT = 0;
-    this.appear = 0;
-    this.shot = { pts: 2, rim: 0, board: 0, scored: false, ended: false, up: false };
+    this.appear = 1;
+    const three = this.spotDist >= THREE_PT;
+    this.shot = { pts: three ? 3 : 2, three, money: this.money, rim: 0, board: 0, scored: false, ended: false, up: false };
     this.ballMesh.rotation.set(0, 0, 0);
-    Sound.whoosh();
+    Sound.whoosh(power);
+    Haptics.tap();
   }
 
   popup(text, opts) {
@@ -956,8 +1023,10 @@ class Court {
         if (shot.scored) break;
         shot.scored = true;
         const clean = shot.rim === 0 && shot.board === 0;   // 空心
+        shot.clean = clean;
         this.combo++;
         const pts = app.points(shot, clean, this);
+        shot.got = pts;
         this.score += pts;
 
         // 网往球的运动方向摆
@@ -967,22 +1036,30 @@ class Court {
         this.swayDir = { x: this.ball.vx / s, z: this.ball.vz / s };
 
         this.shake = Math.max(this.shake, clean ? 0.06 : 0.04);
-        if (clean) this.slowTimer = 0.35;       // 空心给一点慢动作
-        this.particles.emit(this.hoopPos(-0.15), 90, {
-          speed: 2.6, up: 0.6, life: 1.0, gravity: 5, jitter: 0.15,
-          colors: [[1, 0.55, 0.15], [1, 0.85, 0.3], [1, 1, 1], [1, 0.35, 0.1]],
+        this.kick = clean ? 1 : 0.6;
+        if (clean) { this.slowTimer = 0.35; audio.duck(0.4, 0.7); }
+        const gold = shot.money;
+        this.particles.emit(this.hoopPos(-0.15), gold ? 150 : 90, {
+          speed: gold ? 3.4 : 2.6, up: 0.6, life: 1.0, gravity: 5, jitter: 0.15,
+          colors: gold ? [[1, 0.85, 0.2], [1, 1, 0.6], [1, 0.7, 0.1]] : [[1, 0.55, 0.15], [1, 0.85, 0.3], [1, 1, 1], [1, 0.35, 0.1]],
         });
         this.particles.emit(this.hoopPos(0), 40, {
           speed: 1.2, up: 1.2, life: 0.8, gravity: 1, jitter: 0.4, colors: [[1, 0.9, 0.6]],
         });
 
-        const sub = clean ? '空心！' : (shot.board && !shot.rim ? '打板进！' : '');
-        this.popup('+' + pts, { sub, color: '#ffd24a', p: this.hoopPos(0.25), dur: 1.2, big: true });
-        Sound.swish();
-        if (this.combo >= 2) Sound.ding();
+        let sub = clean ? '空心！' : (shot.board && !shot.rim ? '打板进！' : '');
+        if (shot.three) sub = (sub ? sub + ' ' : '') + '三分';
+        if (gold) sub = '💰 金球 ×2' + (clean ? ' · 空心' : '');
+        if (pts === 0) sub = '只算空心';
+        this.popup(pts ? '+' + pts : '进了', { sub, color: gold ? '#ffe066' : '#ffd24a', p: this.hoopPos(0.25), dur: 1.2, big: pts > 0 });
+        Sound.swish(clean);
+        if (gold) Sound.money();
+        if (this.combo >= 2) Sound.combo(this.combo);
+        Haptics.hit();
         if (this.combo >= 3 && !this.fire) {
           this.setFire(true);
-          Sound.pop();
+          Sound.fire();
+          this.popup('🔥 火球！', { sub: '得分翻倍', color: '#ff7a2f', p: this.hoopPos(0.85), dur: 1.4, big: true });
         }
         app.onScore(this);
         break;
@@ -995,8 +1072,9 @@ class Court {
       case 'rim':
         shot.rim++;
         Sound.clank(e.s);
-        this.shake = Math.max(this.shake, 0.015);
+        this.shake = Math.max(this.shake, 0.012 + e.s * 0.004);
         this.netSway = Math.max(this.netSway, 0.35);
+        this.rimFlash = 1;
         break;
       case 'board':
         shot.board++;
@@ -1007,9 +1085,10 @@ class Court {
         if (!shot.ended) {
           shot.ended = true;
           if (!shot.scored) {
+            if (this.fire) Sound.crowdOh();
             this.combo = 0;
             this.setFire(false);
-            this.popup('没进', { color: '#c9d1e0', p: this.hoopPos(0.25), dur: 0.9, small: true });
+            this.popup(shot.rim ? '差一点' : '没进', { color: '#c9d1e0', p: this.hoopPos(0.25), dur: 0.9, small: true });
           }
         }
         break;
@@ -1037,6 +1116,20 @@ class Court {
     this.ballMesh.scale.setScalar(0.3 + 0.7 * easeOutBack(this.appear));
     this.ballMesh.position.set(this.ball.x, this.ball.y, this.ball.z);
 
+    // 等待出手时球轻轻上下浮动（像在手里掂球）
+    if (!this.active) this.ballMesh.position.y += Math.sin(app.clock * 3) * 0.015;
+
+    // 金球：光环呼吸
+    this.halo.material.opacity = this.money ? 0.25 + 0.15 * Math.sin(app.clock * 6) : 0;
+
+    // 拖尾
+    if (this.active && !(this.shot && this.shot.ended)) {
+      const c = this.money ? [1, 0.85, 0.3] : this.skin.trail;
+      this.particles.emit(this.ballMesh.position, 2, {
+        speed: 0.05, up: 0, life: 0.35, gravity: 0, jitter: 0.06, colors: [c.map(x => x * 0.55)],
+      });
+    }
+
     // 火球：发光闪烁 + 尾焰
     if (this.fire) {
       this.ballMesh.material.emissiveIntensity = 0.7 + Math.sin(app.clock * 1000 / 70) * 0.25;
@@ -1045,12 +1138,26 @@ class Court {
         colors: [[1, 0.45, 0.05], [1, 0.7, 0.15], [1, 0.25, 0.02], [1, 0.9, 0.5]],
       });
     }
+    this.rimFlash = (this.rimFlash || 0) * Math.exp(-10 * dt);
+    this.rimMat.emissiveIntensity = this.rimFlash * 0.8;
     this.particles.update(sdt);
     this.updateNet(sdt);
 
     this.shake *= Math.exp(-9 * dt);
+    this.kick *= Math.exp(-6 * dt);
     for (const p of this.popups) p.t += dt;
     this.popups = this.popups.filter(p => p.t < p.dur);
+
+    // 镜头平滑移到当前投篮点
+    const k = Math.min(1, dt * 3.2);
+    this.camPos.lerp(this.camTarget.pos, k);
+    this.camLook.lerp(this.camTarget.look, k);
+    audio.musicRate(0.75 + 0.25 * this.timeScale);
+  }
+
+  /** 镜头还在往新投篮点移动。 */
+  get moving() {
+    return this.camPos.distanceTo(this.camTarget.pos) > 0.08;
   }
 
   /** 把这一帧的时间切成 1/240 秒的小步，避免高速球穿过篮筐。 */
@@ -1064,17 +1171,20 @@ class Court {
     }
     this.flightT += sdt;
 
-    // 落地 1.6 秒后收回，在出手点“弹”出一颗新球
+    // 落地 1.2 秒后收回，在投篮点“弹”出一颗新球
     if (this.shot && this.shot.ended) {
       this.restT += sdt;
-      if (this.restT > 1.6) {
-        this.active = false;
-        this.appear = 0;
-        this.ball = { x: P0.x, y: P0.y, z: P0.z, vx: 0, vy: 0, vz: 0 };
-        this.ballMesh.rotation.set(0, 0, 0);
-      }
+      if (this.restT > 1.2) this.recall();
     }
     this.ballMesh.rotateX(this.spin * sdt);
+  }
+
+  /** 收回球，在投篮点弹出新球。 */
+  recall() {
+    this.active = false;
+    this.appear = 0;
+    this.ball = { x: this.spot.x, y: this.spot.y, z: this.spot.z, vx: 0, vy: 0, vz: 0 };
+    this.ballMesh.rotation.set(0, 0, 0);
   }
 
   /** 网的顶点：圆锥形，往下逐渐收口；进球时摆动、被撑长，球在网里时被撑开。 */
@@ -1115,8 +1225,10 @@ class Court {
 
   render() {
     const cam = this.camera, s = this.shake;
-    cam.position.copy(CAMERA.pos).add(tmpV.set((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, 0));
-    cam.lookAt(CAMERA.look);
+    cam.position.copy(this.camPos).add(tmpV.set((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, 0));
+    // 进球时镜头往篮筐方向轻推一下
+    if (this.kick > 0.01) cam.position.lerp(this.camLook, this.kick * 0.04);
+    cam.lookAt(this.camLook);
     cam.updateMatrixWorld();
     renderer.render(this.scene, cam);
   }
@@ -1127,7 +1239,7 @@ class Court {
     return { x: (tmpV.x + 1) / 2 * W, y: (1 - tmpV.y) / 2 * H };
   }
 
-  /** 跟着 3D 场景走的 2D 元素：预测线、飘字、比分和连击。 */
+  /** 跟着 3D 场景走的 2D 元素：预测线和飘字。 */
   drawHUD(g) {
     // 预测线
     const pts = app.predictPts;
@@ -1141,6 +1253,13 @@ class Court {
       });
     }
 
+    // 金球标签
+    if (this.money && !this.active && game.state === 'play') {
+      const q = this.project(this.ball.x, this.ball.y + 0.32, this.ball.z);
+      pill(g, q.x - 110, q.y - 30, 220, 60, 'rgba(255,200,40,.92)');
+      txt(g, '💰 金球 ×2', q.x, q.y + 1, { size: 34, color: '#3a2400', w: 900 });
+    }
+
     // 飘字：弹出 → 上浮 → 淡出
     for (const p of this.popups) {
       const q = this.project(p.p.x, p.p.y, p.p.z);
@@ -1151,17 +1270,6 @@ class Court {
       const size = (p.big ? 120 : p.small ? 46 : 72) * scale;
       txt(g, p.text, q.x, y, { size, color: p.color, stroke: 10, alpha, glow: p.big ? p.color : null, w: 900 });
       if (p.sub) txt(g, p.sub, q.x, y + size * 0.75, { size: 46, color: '#fff', stroke: 8, alpha, w: 800 });
-    }
-
-    // 比分 + 连击
-    const x = 54, y = H * 0.11;
-    txt(g, '得分', x, y, { size: 30, align: 'left', color: 'rgba(255,255,255,.7)', w: 600 });
-    txt(g, String(this.score), x, y + 62, { size: 92, align: 'left', color: '#fff', w: 900, stroke: 6 });
-    if (this.combo >= 2) {
-      const fire = this.fire;
-      pill(g, x - 6, y + 120, fire ? 300 : 200, 58, fire ? 'rgba(255,90,20,.9)' : 'rgba(255,255,255,.14)');
-      txt(g, fire ? `🔥 火球 ×${this.combo}` : `连击 ×${this.combo}`, x + 14, y + 149,
-        { size: 34, align: 'left', color: '#fff', w: 800 });
     }
   }
 }
@@ -1224,19 +1332,103 @@ const easeOutBack = t => { const c = 1.7; return 1 + (c + 1) * (t - 1) ** 3 + c 
 const clamp01 = t => Math.max(0, Math.min(1, t));
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-// ═════════════════════════ 8. 游戏规则 ═════════════════════════
 
-const ROUND = 60;   // 一局 60 秒
+// ═════════════════════════ 8. 关卡 ═════════════════════════
 
-// 难度表：到了 at 秒切到这一级。
-//   amp / spd  篮筐左右移动的幅度（米）/ 速度
-//   wind       风力，WIND 的倍数；每投一球随机换方向
-//   small      篮筐变小
-//   sweet      松手区宽度：完美长度的 ±多少（越大越容易）
-//   assist     方向吸附强度 0~1（越大越容易）
-//   predict    预测线画多长（秒）
-// 前半场只有篮筐移动，36 秒后才起风。
-const LEVELS = [
+// 投篮点（篮筐在 x = 0, z = -5）
+const SPOTS = {
+  FT:  { x: 0,     z: -0.6, name: '罚球线' },
+  EL:  { x: -1.7,  z: -1.0, name: '左肘区' },
+  ER:  { x: 1.7,   z: -1.0, name: '右肘区' },
+  WL:  { x: -3.0,  z: -2.2, name: '左侧翼' },
+  WR:  { x: 3.0,   z: -2.2, name: '右侧翼' },
+  T3:  { x: 0,     z: 1.75, name: '弧顶三分' },
+  L3:  { x: -4.75, z: -0.2, name: '左侧三分' },
+  R3:  { x: 4.75,  z: -0.2, name: '右侧三分' },
+  LW3: { x: -3.4,  z: 1.0,  name: '左翼三分' },
+  RW3: { x: 3.4,   z: 1.0,  name: '右翼三分' },
+};
+
+// 每章的手感辅助：松手区宽度、方向吸附、预测线长度（秒）
+const ASSIST = [
+  { sweet: 0.14, assist: 0.8, predict: 1.0 },
+  { sweet: 0.12, assist: 0.65, predict: 0.55 },
+  { sweet: 0.1, assist: 0.5, predict: 0.35 },
+];
+
+const CHAPTERS = [
+  { name: '黄昏街场', en: 'SUNSET COURT' },
+  { name: '夜场霓虹', en: 'NEON NIGHT' },
+  { name: '冠军之夜', en: 'CHAMPIONS' },
+];
+
+/**
+ * 关卡表。mode:
+ *   balls  限定球数（balls 个），投完结束
+ *   time   限时（time 秒），球不限
+ *   rack   轮转：spots 里每个点投 balls 个，每个点最后一球是金球
+ * 其余字段：amp / spd 篮筐左右移动的幅度（米）和速度；wind 风（WIND 的倍数，每球随机方向）；
+ *   small 小篮筐；money 每第几球是金球；swish 只有空心才算分；tip 关卡说明里的提示。
+ */
+const STAGES = [
+  // ── 第 1 章 黄昏街场 ──
+  { name: '新手上路', mode: 'balls', balls: 8, spots: ['FT'], tip: '按住向上滑，手指滑进绿色区域就松手。方向决定左右，长度决定力度。' },
+  { name: '空心加分', mode: 'balls', balls: 8, spots: ['FT'], tip: '不碰筐、不碰板直接入网叫空心，额外 +1 分。' },
+  { name: '火球', mode: 'balls', balls: 10, spots: ['FT'], tip: '连进 3 球球会烧起来，之后每球得分翻倍，没进就熄火。' },
+  { name: '左肘区', mode: 'balls', balls: 10, spots: ['EL'] },
+  { name: '右肘区', mode: 'balls', balls: 10, spots: ['ER'] },
+  { name: '30 秒快投', mode: 'time', time: 30, spots: ['FT'], tip: '球一落地就能投下一球，手要快。' },
+  { name: '篮筐动起来', mode: 'balls', balls: 10, spots: ['FT'], amp: 0.35, spd: 0.7, tip: '篮筐在左右移动。看预测线，提前一点出手。' },
+  { name: '金球', mode: 'balls', balls: 12, spots: ['FT'], money: 3, tip: '每第 3 球是金球，投进得分翻倍。' },
+  { name: '三点轮转', mode: 'rack', balls: 4, spots: ['EL', 'FT', 'ER'], tip: '每个点投 4 球，每个点的最后一球是金球。' },
+  { name: '街头决战', mode: 'time', time: 40, spots: ['FT'], amp: 0.45, spd: 0.9, money: 4, boss: true, tip: '移动篮筐 + 金球，40 秒内拿到尽量多的分。' },
+  // ── 第 2 章 夜场霓虹 ──
+  { name: '三分线', mode: 'balls', balls: 8, spots: ['T3'], tip: '三分线外投进得 3 分。距离远了，滑动长度不变，力度会自动变大。' },
+  { name: '左侧三分', mode: 'balls', balls: 8, spots: ['L3'] },
+  { name: '右侧三分', mode: 'balls', balls: 8, spots: ['R3'] },
+  { name: '起风了', mode: 'balls', balls: 10, spots: ['FT'], wind: 0.5, tip: '看顶部的风向。风往右吹，就往左多偏一点。每球风向都会变。' },
+  { name: '风中三分', mode: 'balls', balls: 10, spots: ['T3'], wind: 0.4 },
+  { name: '风与移动', mode: 'time', time: 35, spots: ['FT'], amp: 0.4, spd: 0.8, wind: 0.45 },
+  { name: '三分大赛', mode: 'rack', balls: 5, spots: ['L3', 'LW3', 'T3', 'RW3', 'R3'], tip: '5 个三分点，每点 5 球，每个点最后一球是金球。' },
+  { name: '小篮筐', mode: 'balls', balls: 10, spots: ['FT'], small: true, tip: '篮筐变小了，力度要更准。' },
+  { name: '金球风暴', mode: 'time', time: 35, spots: ['T3'], money: 2 },
+  { name: '夜场决战', mode: 'time', time: 45, spots: ['FT'], amp: 0.55, spd: 1.0, wind: 0.5, small: true, boss: true },
+  // ── 第 3 章 冠军之夜 ──
+  { name: '只算空心', mode: 'balls', balls: 10, spots: ['FT'], swish: true, tip: '碰到篮筐或篮板的球都不算分。' },
+  { name: '远投移动筐', mode: 'balls', balls: 10, spots: ['T3'], amp: 0.35, spd: 0.7 },
+  { name: '狂风', mode: 'balls', balls: 10, spots: ['FT'], wind: 0.9 },
+  { name: '极速篮筐', mode: 'time', time: 35, spots: ['FT'], amp: 0.7, spd: 1.6 },
+  { name: '全场轮转', mode: 'rack', balls: 2, spots: ['WL', 'EL', 'FT', 'ER', 'WR', 'R3', 'T3', 'L3'] },
+  { name: '小筐三分', mode: 'balls', balls: 10, spots: ['T3'], small: true },
+  { name: '空心轮转', mode: 'rack', balls: 3, spots: ['EL', 'FT', 'ER'], swish: true, amp: 0.25, spd: 0.6, tip: '只算空心，篮筐还在慢慢移动。' },
+  { name: '风中金球', mode: 'time', time: 40, spots: ['T3'], money: 2, wind: 0.6, amp: 0.3, spd: 0.6 },
+  { name: '终极三分赛', mode: 'rack', balls: 5, spots: ['L3', 'LW3', 'T3', 'RW3', 'R3'], wind: 0.4, amp: 0.25, spd: 0.6 },
+  { name: '总决赛', mode: 'time', time: 50, spots: ['FT'], amp: 0.6, spd: 1.2, wind: 0.6, small: true, money: 3, boss: true },
+];
+STAGES.forEach((s, i) => { s.index = i; s.chapter = Math.floor(i / 10); s.stars ||= autoStars(s); });
+
+/** 大概能投几球。 */
+function stageBalls(s) {
+  if (s.mode === 'balls') return s.balls;
+  if (s.mode === 'rack') return s.balls * s.spots.length;
+  return Math.round(s.time / 1.7);
+}
+
+/**
+ * 星级门槛：按“能投几球 × 每球几分”估一个满分，1 / 2 / 3 星分别要它的 35% / 60% / 85%。
+ * 火球会翻倍，所以 3 星不需要全进，连进就够了。
+ */
+function autoStars(s) {
+  const pts = s.spots.reduce((a, k) => a + (Math.hypot(SPOTS[k].x - HOOP0.x, SPOTS[k].z - HOOP0.z) >= THREE_PT ? 3 : 2), 0) / s.spots.length;
+  const full = stageBalls(s) * (s.swish ? pts + 1 : pts);
+  const k = s.swish ? [0.2, 0.36, 0.52] : [0.35, 0.6, 0.85];
+  const three = s.spots.filter(k => Math.hypot(SPOTS[k].x - HOOP0.x, SPOTS[k].z - HOOP0.z) >= THREE_PT).length / s.spots.length;
+  const hard = 1 - s.chapter * 0.04 - (s.wind ? 0.05 : 0) - (s.amp > 0.5 ? 0.05 : 0) - three * 0.15 - (s.small ? 0.08 : 0);
+  return k.map(f => Math.max(2, Math.round(full * f * hard)));
+}
+
+/** 60 秒挑战的难度表：到了 at 秒切到这一级（和最早的版本一样）。 */
+const CHALLENGE = [
   { at: 0,  name: '热身',         en: 'WARM-UP',     amp: 0,    spd: 0,   wind: 0,   small: false, sweet: 0.14, assist: 0.8,  predict: 1.0 },
   { at: 12, name: '篮筐动起来了', en: 'MOVING HOOP', amp: 0.45, spd: 0.8, wind: 0,   small: false, sweet: 0.13, assist: 0.75, predict: 0.6 },
   { at: 24, name: '篮筐更快',     en: 'FASTER',      amp: 0.7,  spd: 1.2, wind: 0,   small: false, sweet: 0.12, assist: 0.7,  predict: 0.5 },
@@ -1244,6 +1436,7 @@ const LEVELS = [
   { at: 46, name: '篮筐变小',     en: 'SMALLER RIM', amp: 0.7,  spd: 1.2, wind: 0.7, small: true,  sweet: 0.1,  assist: 0.6,  predict: 0.4 },
   { at: 54, name: '最后冲刺',     en: 'FINAL PUSH',  amp: 0.9,  spd: 1.5, wind: 0.8, small: true,  sweet: 0.09, assist: 0.55, predict: 0.35 },
 ];
+const ROUND = 60;
 
 // 滑动 → 出手
 const L0 = 520;          // “完美”滑动长度（逻辑像素）
@@ -1265,10 +1458,16 @@ renderer.setSize(W, H, false);
 out.width = Math.round(W * Q);
 out.height = Math.round(H * Q);
 
-// 状态机：menu → play → (buzzer：时间到但球还在飞) → ending → over；play 可以进出 paused
+/**
+ * 一局的状态。state：idle → play → (buzzer：时间到但球还在飞) → ending → result；play 可以进出 paused。
+ * kind：'stage'（闯关）或 'challenge'（60 秒挑战）。
+ */
 const game = {
-  state: 'menu', prev: null, time: ROUND, elapsed: 0, level: 0, banner: null,
-  shots: 0, makes: 0, swishes: 0, bestCombo: 0, endT: 0, buzzerShot: false, hintT: 0,
+  state: 'idle', prev: null, kind: 'stage', stage: null,
+  time: 0, elapsed: 0, level: 0, banner: null,
+  ballsLeft: 0, shotIndex: 0, spotIndex: 0, spotBall: 0,
+  shots: 0, makes: 0, swishes: 0, bestCombo: 0, endT: 0, buzzerShot: false, hintT: -1,
+  starsNow: 0, starPop: null, spotBanner: null,
 };
 
 const app = {
@@ -1281,7 +1480,7 @@ const app = {
   tip: null,           // 没进时的提示 { k: 'long' | 'short' | 'left' | 'right', t }
   inZone: false,
 
-  // 当前难度（由 setLevel 设置）
+  // 当前难度
   wind: 0, windLevel: 0,
   moveAmp: 0, moveTarget: 0, moveSpd: 0,
   rimR: RIM_R, predict: 1, sweet: 0.14, assist: 0.8,
@@ -1289,17 +1488,20 @@ const app = {
   init() { this.court = new Court(); },
 
   /**
-   * “完美滑动”对应的出手速度。
+   * 某个投篮点的“完美滑动”出手速度。
    * 先找一个无风、静止篮筐下的空心解，再在它附近扫一遍力度，
    * 取“能进的力度区间”的正中间：这样力度偏大、偏小的容错一样多。
    */
-  baseV() {
-    if (this._base) return this._base;
+  baseV(spot = this.court.spot) {
+    const key = spot.x.toFixed(2) + ',' + spot.z.toFixed(2);
+    this._base ||= {};
+    if (this._base[key]) return this._base[key];
+    const from = { x: spot.x, y: P0.y, z: spot.z };
     const hoop = { cx: HOOP0.x, cy: HOOP0.y, cz: HOOP0.z, R: RIM_R_SMALL, wind: 0 };
-    const swish = aimSwish({ ...hoop, R: RIM_R });
+    const swish = aimSwish({ ...hoop, R: RIM_R }, from);
     let run = [], bestRun = [];
     for (let k = 0.95; k <= 1.06; k += 0.002) {
-      const scored = simulate({ x: swish.x * k, y: swish.y * k, z: swish.z * k }, hoop).scored;
+      const scored = simulate({ x: swish.x * k, y: swish.y * k, z: swish.z * k }, hoop, from).scored;
       if (scored) {
         run.push(k);
         if (run.length > bestRun.length) bestRun = run;
@@ -1308,16 +1510,29 @@ const app = {
       }
     }
     const mid = bestRun.length ? (bestRun[0] + bestRun[bestRun.length - 1]) / 2 : 1;
-    return this._base = { x: swish.x * mid, y: swish.y * mid, z: swish.z * mid };
+    return this._base[key] = { x: swish.x * mid, y: swish.y * mid, z: swish.z * mid };
   },
 
-  /** 现在出手，往哪个角度滑才正好进：算上篮筐移动和风。只用来做方向吸附。 */
+  /**
+   * 现在出手，往哪个角度滑才正好进：算上篮筐移动和风。只用来做方向吸附。
+   * 角度是相对“正对篮筐”的偏转，单位和滑动角度一样。
+   */
   idealAngle() {
-    const b = this.baseV();
-    const T = (HOOP0.z - P0.z) / b.z;   // 飞到篮筐所需时间
+    const b = this.baseV(), s = this.court.spot;
+    const horiz = Math.hypot(b.x, b.z);
+    const T = Math.hypot(HOOP0.x - s.x, HOOP0.z - s.z) / horiz;   // 飞到篮筐所需时间
     const hoopX = HOOP0.x + this.moveAmp * Math.sin(this.court.phase + T * this.moveSpd);
-    const vx = (hoopX - P0.x - 0.5 * this.wind * T * T) / T;
-    return Math.asin(clamp(vx / -b.z, -0.95, 0.95)) / ANG_K;
+    const rx = (hoopX - s.x - 0.5 * this.wind * T * T) / T, rz = (HOOP0.z - s.z) / T;
+    const yaw = Math.atan2(rz, rx) - Math.atan2(b.z, b.x);
+    return clamp(yaw, -0.9, 0.9) / this.angK();
+  },
+
+  /**
+   * 滑动角度 → 出手偏角的系数。离篮筐越远系数越小：同样的手指误差，
+   * 远投和近投在篮筐处偏出去的距离差不多，三分不会因为距离被放大成“完全投不进”。
+   */
+  angK() {
+    return ANG_K * clamp(4.4 / this.court.spotDist, 0.62, 1);
   },
 
   /**
@@ -1337,12 +1552,12 @@ const app = {
     let angle = ideal + Math.sign(angErr) * (absAng <= ASSIST_WIN ? absAng * keep : ASSIST_WIN * keep + (absAng - ASSIST_WIN));
     angle = clamp(angle, -ANG_MAX, ANG_MAX);
 
-    // 把“完美出手速度”按力度缩放，再绕竖轴转 yaw
-    const yaw = angle * ANG_K, b = this.baseV();
+    // 把“完美出手速度”按力度缩放，再绕竖轴转 yaw（正 = 往右）
+    const yaw = angle * this.angK(), b = this.baseV(), c = Math.cos(yaw), s = Math.sin(yaw);
     return {
-      x: b.x * power - b.z * power * Math.sin(yaw),
+      x: (b.x * c - b.z * s) * power,
       y: b.y * power,
-      z: b.z * power * Math.cos(yaw),
+      z: (b.x * s + b.z * c) * power,
     };
   },
 
@@ -1364,39 +1579,56 @@ const app = {
     return c.active && !(c.shot && c.shot.ended);
   },
 
+  /** 现在能不能出手。 */
+  canShoot() {
+    if (game.state !== 'play' || this.ballInFlight() || this.court.moving) return false;
+    if (game.kind === 'stage' && game.stage.mode !== 'time' && game.ballsLeft <= 0) return false;
+    return true;
+  },
+
   release() {
     const d = this.drag;
     this.drag = null;
     this.predictPts = null;
     if (!d) return;
     const { dx, dy, len } = this.dragInfo(d);
-    if (len < 60 || dy > 0 || game.state !== 'play' || this.ballInFlight()) return;
+    const shot = this.court.shot;
+    if (shot && shot.ended && !shot.handled) this.afterShot(shot);
+    if (len < 60 || dy > 0 || !this.canShoot()) return;
     game.shots++;
+    if (game.kind === 'stage' && game.stage.mode !== 'time') game.ballsLeft--;
     game.hintT = -1;
     this.tip = null;
     const v = this.dragToV(dx, dy);
-    this.court.shoot(v);
+    const zone = this.zoneOf(d);
+    this.court.shoot(v, clamp(len / L0, 0.5, 1.5));
     this.court.shot.diag = this.diagnose(v);
+    this.court.shot.perfect = zone === 0 && Math.abs(len / L0 - 1) < this.sweet * 0.35;
+    if (this.court.shot.perfect) this.court.popup('完美出手', { color: '#3dff8a', p: { ...this.court.spot, y: this.court.spot.y + 0.45 }, dur: 0.8, small: true });
   },
 
   /**
-   * 没进的原因：不跑完整物理，只算球下落到篮筐高度时在哪。
-   * 横向偏得多 → 方向问题；否则看前后 → 力度问题。
+   * 没进的原因：不跑完整物理，只算球下落到篮筐高度时在哪，
+   * 再把偏差拆成“左右”和“前后”两个方向（相对出手方向）。
    */
   diagnose(v) {
-    const disc = v.y * v.y - 2 * G * (HOOP0.y - P0.y);
+    const s = this.court.spot;
+    const disc = v.y * v.y - 2 * G * (HOOP0.y - s.y);
     if (disc < 0) return 'short';                 // 根本没到篮筐高度
     const t = (v.y + Math.sqrt(disc)) / G;        // 下落经过篮筐高度的时刻
-    const x = P0.x + v.x * t + 0.5 * this.wind * t * t, z = P0.z + v.z * t;
+    const x = s.x + v.x * t + 0.5 * this.wind * t * t, z = s.z + v.z * t;
     const hoopX = HOOP0.x + this.moveAmp * Math.sin(this.court.phase + t * this.moveSpd);
-    const dx = x - hoopX, dz = z - HOOP0.z;
-    if (Math.abs(dx) > this.court.R * 0.7 && Math.abs(dx) > Math.abs(dz)) return dx > 0 ? 'right' : 'left';
-    return dz < 0 ? 'long' : 'short';
+    const ex = x - hoopX, ez = z - HOOP0.z;
+    const d = Math.hypot(HOOP0.x - s.x, HOOP0.z - s.z), ux = (HOOP0.x - s.x) / d, uz = (HOOP0.z - s.z) / d;
+    const along = ex * ux + ez * uz, side = ex * -uz + ez * ux;   // side > 0 = 偏右
+    if (Math.abs(side) > this.court.R * 0.7 && Math.abs(side) > Math.abs(along)) return side > 0 ? 'right' : 'left';
+    return along > 0 ? 'long' : 'short';
   },
 
-  /** 得分：2 分，空心 +1，火球状态翻倍。 */
+  /** 得分：2 分（三分线外 3 分），空心 +1，火球翻倍，金球再翻倍。只算空心的关卡里碰筐 = 0 分。 */
   points(shot, clean, court) {
-    return (shot.pts + (clean ? 1 : 0)) * (court.fire ? 2 : 1);
+    if (game.kind === 'stage' && game.stage.swish && !clean) return 0;
+    return (shot.pts + (clean ? 1 : 0)) * (court.fire ? 2 : 1) * (shot.money ? 2 : 1);
   },
 
   onScore(court) {
@@ -1408,23 +1640,62 @@ const app = {
       game.buzzerShot = true;
       this.flash = 0.6;
       this.freezeText = { t: 0 };
-      Sound.ding();
+      Sound.cheer(1);
+    }
+    // 过了星级门槛：顶部的星星点亮
+    if (game.kind === 'stage') {
+      const n = game.stage.stars.filter(s => court.score >= s).length;
+      if (n > game.starsNow) {
+        game.starsNow = n;
+        game.starPop = { t: 0, i: n - 1 };
+        Sound.star(n - 1);
+        if (n === 3) Sound.cheer(0.6);
+      }
     }
   },
 
-  setLevel(i) {
-    const L = LEVELS[i];
+  /** 一球结束之后：没进就给提示，换风向，准备下一球（金球、换投篮点）。 */
+  afterShot(shot) {
+    shot.handled = true;
+    if (game.state !== 'play' && game.state !== 'buzzer') return;
+    if (!shot.scored && shot.diag) this.tip = { k: shot.diag, t: 0 };
+    this.rollWind();
+    game.shotIndex++;
+    if (game.kind !== 'stage') return;
+    const S = game.stage;
+    if (S.mode === 'rack') {
+      game.spotBall++;
+      if (game.spotBall >= S.balls && game.spotIndex < S.spots.length - 1) {
+        game.spotIndex++;
+        game.spotBall = 0;
+        this.court.recall();
+        this.court.setSpot(SPOTS[S.spots[game.spotIndex]]);
+        game.spotBanner = { t: 0 };
+        Sound.ui();
+      }
+      this.court.money = game.spotBall === S.balls - 1;
+    } else if (S.money) {
+      this.court.money = (game.shotIndex + 1) % S.money === 0;
+    }
+  },
+
+  /** 设置难度参数（闯关用关卡表，挑战用 CHALLENGE 的某一级）。 */
+  applyDifficulty(d) {
+    this.moveTarget = d.amp || 0;
+    this.moveSpd = d.spd || 0;
+    this.windLevel = d.wind || 0;
+    this.rimR = d.small ? RIM_R_SMALL : RIM_R;
+    this.predict = d.predict;
+    this.sweet = d.sweet;
+    this.assist = d.assist;
+    this.rollWind();
+  },
+
+  setChallengeLevel(i) {
     game.level = i;
     game.banner = { t: 0, i };
-    this.moveTarget = L.amp;
-    this.moveSpd = L.spd;
-    this.windLevel = L.wind;
-    this.rimR = L.small ? RIM_R_SMALL : RIM_R;
-    this.predict = L.predict;
-    this.sweet = L.sweet;
-    this.assist = L.assist;
-    this.rollWind();
-    if (i > 0) Sound.pop();
+    this.applyDifficulty(CHALLENGE[i]);
+    if (i > 0) Sound.boom();
   },
 
   /** 随机风向，强度在当前等级的 65%~100% 之间。 */
@@ -1434,13 +1705,21 @@ const app = {
     this.wind = dir * this.windLevel * WIND * (0.65 + Math.random() * 0.35);
   },
 
-  start() {
+  /** 开一局：kind = 'stage'（传关卡）或 'challenge'。 */
+  start(kind, stage = null) {
     Sound.init();
+    const S = stage;
     Object.assign(game, {
-      state: 'play', time: ROUND, elapsed: 0, shots: 0, makes: 0, swishes: 0,
-      bestCombo: 0, buzzerShot: false, hintT: 0,
+      state: 'play', kind, stage: S, elapsed: 0, level: 0, banner: null,
+      shots: 0, makes: 0, swishes: 0, bestCombo: 0, buzzerShot: false, endT: 0,
+      shotIndex: 0, spotIndex: 0, spotBall: 0, starsNow: 0, starPop: null, spotBanner: null,
+      hintT: (kind === 'stage' && S.index === 0) || !save.get('seenTutorial') ? 0 : -1,
     });
-    this.court.reset();
+    const court = this.court;
+    court.setTheme(kind === 'stage' ? S.chapter : 2);
+    court.setSkin(skinById(save.get('skin')));
+    court.setSpot(kind === 'stage' ? SPOTS[S.spots[0]] : P0, true);
+    court.reset();
     this.moveAmp = 0;
     this.wind = 0;
     this.drag = null;
@@ -1449,23 +1728,27 @@ const app = {
     this.flash = 0;
     this.tip = null;
     this.inZone = false;
-    this.setLevel(0);
-    show(null);
+    if (kind === 'stage') {
+      game.time = S.mode === 'time' ? S.time : 0;
+      game.ballsLeft = S.mode === 'time' ? Infinity : stageBalls(S);
+      this.applyDifficulty({ ...S, ...ASSIST[S.chapter] });
+      this.moveAmp = this.moveTarget;
+      court.money = S.mode === 'rack' ? S.balls === 1 : (S.money ? S.money === 1 : false);
+      game.spotBanner = S.mode === 'rack' ? { t: 0 } : null;
+    } else {
+      game.time = ROUND;
+      game.ballsLeft = Infinity;
+      this.setChallengeLevel(0);
+    }
+    Sound.whistle();
+    audio.startMusic();
+    showScreen(null);
   },
 
+  /** 一局结束 → 结算页。 */
   finish() {
-    game.state = 'over';
-    const score = this.court.score, prev = best.get('basketball');
-    if (score > prev) best.set('basketball', score);
-    const $ = id => document.getElementById(id);
-    $('finalScore').textContent = score;
-    $('newBest').classList.toggle('on', score > prev && score > 0);
-    $('bestOver').textContent = Math.max(score, prev);
-    $('bestMenu').textContent = Math.max(score, prev);
-    $('stMakes').textContent = `${game.makes}/${game.shots}`;
-    $('stSwish').textContent = game.swishes;
-    $('stCombo').textContent = game.bestCombo;
-    show('over');
+    game.state = 'result';
+    showResult();
   },
 
   pause() {
@@ -1473,13 +1756,14 @@ const app = {
     game.prev = game.state;
     game.state = 'paused';
     this.drag = null;
-    show('paused');
+    this.predictPts = null;
+    showScreen('paused');
   },
 
   resume() {
     if (game.state !== 'paused') return;
     game.state = game.prev;
-    show(null);
+    showScreen(null);
   },
 
   update(dt) {
@@ -1487,20 +1771,8 @@ const app = {
     if (game.state === 'paused') return;
     const court = this.court;
 
-    this.updateClock(dt);
+    if (game.state === 'play' || game.state === 'buzzer' || game.state === 'ending') this.updateRules(dt);
 
-    // 兜底：球卡住（极少见）就当它落地了
-    if (this.ballInFlight() && court.flightT > 6) court.handle({ type: 'floor', s: 0 });
-
-    // 一球结束：没进就给提示，然后换风向
-    const shot = court.shot;
-    if (shot && shot.ended && !shot.handled) {
-      shot.handled = true;
-      if (game.state === 'play') {
-        if (!shot.scored && shot.diag) this.tip = { k: shot.diag, t: 0 };
-        this.rollWind();
-      }
-    }
     if (this.tip) {
       this.tip.t += dt;
       if (this.tip.t > 2.4) this.tip = null;
@@ -1509,7 +1781,7 @@ const app = {
     // 手指刚滑进松手区：手机震一下 + 轻提示音
     const inZone = !!this.drag && this.zoneOf(this.drag) === 0;
     if (inZone && !this.inZone) {
-      navigator.vibrate?.(12);
+      Haptics.tap();
       Sound.zoneTick();
     }
     this.inZone = inZone;
@@ -1517,9 +1789,11 @@ const app = {
     this.moveAmp += (this.moveTarget - this.moveAmp) * Math.min(1, dt * 1.2);   // 篮筐移动幅度平滑变化
     this.updatePrediction();
 
-    if (game.banner) {
-      game.banner.t += dt;
-      if (game.banner.t > 2.2) game.banner = null;
+    for (const k of ['banner', 'starPop', 'spotBanner']) {
+      if (game[k]) {
+        game[k].t += dt;
+        if (game[k].t > 2.2) game[k] = null;
+      }
     }
     if (game.hintT >= 0) game.hintT += dt;
     if (this.freezeText) this.freezeText.t += dt;
@@ -1527,19 +1801,33 @@ const app = {
     court.update(dt);
   },
 
-  /** 倒计时、升级、时间到。时间到时球还在飞就进入 buzzer，等它落地（可能压哨绝杀）。 */
-  updateClock(dt) {
+  /** 计时、升级、一球结束后的处理、什么时候算结束。 */
+  updateRules(dt) {
+    const court = this.court;
+    // 兜底：球卡住（极少见）就当它落地了
+    if (this.ballInFlight() && court.flightT > 6) court.handle({ type: 'floor', s: 0 });
+    const shot = court.shot;
+    if (shot && shot.ended && !shot.handled) this.afterShot(shot);
+
+    const timed = game.kind === 'challenge' || game.stage.mode === 'time';
     if (game.state === 'play') {
-      game.time = Math.max(0, game.time - dt);
       game.elapsed += dt;
-      const next = LEVELS[game.level + 1];
-      if (next && game.elapsed >= next.at) this.setLevel(game.level + 1);
-      if (game.time === 0) {
-        Sound.buzzer();
-        this.flash = Math.max(this.flash, 0.35);
-        this.drag = null;
-        this.predictPts = null;
-        game.state = this.ballInFlight() ? 'buzzer' : 'ending';
+      if (timed) {
+        game.time = Math.max(0, game.time - dt);
+        if (game.kind === 'challenge') {
+          const next = CHALLENGE[game.level + 1];
+          if (next && game.elapsed >= next.at) this.setChallengeLevel(game.level + 1);
+        }
+        if (game.time === 0) {
+          Sound.buzzer();
+          this.flash = Math.max(this.flash, 0.35);
+          this.drag = null;
+          this.predictPts = null;
+          game.state = this.ballInFlight() ? 'buzzer' : 'ending';
+          game.endT = 0;
+        }
+      } else if (game.ballsLeft <= 0 && !this.ballInFlight() && (!shot || shot.handled)) {
+        game.state = 'ending';
         game.endT = 0;
       }
     }
@@ -1549,7 +1837,7 @@ const app = {
     }
     if (game.state === 'ending') {
       game.endT += dt;
-      if (game.endT > (game.buzzerShot ? 2.2 : 1.2)) this.finish();
+      if (game.endT > (game.buzzerShot ? 2.2 : 1.3)) this.finish();
     }
   },
 
@@ -1559,12 +1847,12 @@ const app = {
     if (!this.drag || !this.predict || game.state !== 'play') return;
     const { dx, dy, len } = this.dragInfo(this.drag);
     if (len <= 30 || dy >= 0) return;
-    const v = this.dragToV(dx, dy), pts = [];
+    const v = this.dragToV(dx, dy), pts = [], s = this.court.spot;
     for (let t = 0.05; t <= this.predict; t += 0.045) {
       pts.push({
-        x: P0.x + v.x * t + 0.5 * this.wind * t * t,
-        y: P0.y + v.y * t - 0.5 * G * t * t,
-        z: P0.z + v.z * t,
+        x: s.x + v.x * t + 0.5 * this.wind * t * t,
+        y: s.y + v.y * t - 0.5 * G * t * t,
+        z: s.z + v.z * t,
       });
     }
     this.predictPts = pts;
@@ -1575,7 +1863,7 @@ const app = {
     ctx.setTransform(Q, 0, 0, Q, 0, 0);
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(glCanvas, 0, 0, W, H);
-    if (game.state === 'menu') return;
+    if (game.state === 'idle' || game.state === 'result') return;
     this.court.drawHUD(ctx);
     drawOverlay(ctx);
   },
@@ -1584,11 +1872,12 @@ const app = {
 // ═════════════════════════ 9. 画面叠加 ═════════════════════════
 
 function drawOverlay(g) {
-  drawTimer(g);
-  txt(g, `Lv ${game.level + 1}`, W - 60, 250, { size: 40, align: 'right', color: 'rgba(255,255,255,.75)', w: 800, stroke: 6 });
+  drawScore(g);
+  drawClock(g);
   if (app.wind) drawWind(g);
-  if (game.banner && game.banner.i > 0) drawLevelBanner(g);
-  if (game.hintT >= 0 && game.hintT < 8 && game.state === 'play' && !app.drag) drawFirstHint(g);
+  if (game.kind === 'challenge' && game.banner && game.banner.i > 0) drawLevelBanner(g);
+  if (game.spotBanner) drawSpotBanner(g);
+  if (game.hintT >= 0 && game.hintT < 10 && game.state === 'play' && !app.drag) drawFirstHint(g);
   if (app.drag) drawAimGuide(g, app.drag);
   if (app.tip && !app.drag) drawMissTip(g);
   drawEnding(g);
@@ -1598,21 +1887,60 @@ function drawOverlay(g) {
   }
 }
 
-/** 顶部倒计时，最后 10 秒变红并跳动。 */
-function drawTimer(g) {
-  const t = game.time, warn = t < 10 && game.state === 'play';
-  const pulse = warn ? 1 + 0.06 * Math.max(0, Math.sin(app.clock * 12)) : 1;
-  g.save();
-  g.translate(W / 2, 150);
-  g.scale(pulse, pulse);
-  pill(g, -150, -50, 300, 100, warn ? 'rgba(229,36,59,.92)' : 'rgba(10,16,30,.75)', 'rgba(255,255,255,.25)');
-  txt(g, `⏱ ${t.toFixed(1)}`, 0, 2, { size: 58, color: '#fff', w: 900 });
-  g.restore();
+/** 左上：分数、星级进度条、连进。 */
+function drawScore(g) {
+  const court = app.court, x = 54, y = 120;
+  const label = game.kind === 'stage' ? `第 ${game.stage.index + 1} 关 · ${game.stage.name}` : `60 秒挑战 · Lv ${game.level + 1}`;
+  txt(g, label, x, y, { size: 32, align: 'left', color: 'rgba(255,255,255,.78)', w: 700, stroke: 6 });
+  txt(g, String(court.score), x, y + 70, { size: 96, align: 'left', color: '#fff', w: 900, stroke: 8 });
+
+  if (game.kind === 'stage') {
+    const st = game.stage.stars, max = st[2] * 1.12, bw = 400, by = y + 140;
+    box(g, x, by, bw, 22, 'rgba(8,12,24,.7)', 'rgba(255,255,255,.25)', 11);
+    const f = clamp01(court.score / max);
+    if (f > 0) box(g, x + 3, by + 3, (bw - 6) * f, 16, game.starsNow >= 3 ? '#ffd24a' : '#ff9a4a', null, 8);
+    st.forEach((s, i) => {
+      const sx = x + bw * (s / max), on = court.score >= s;
+      const pop = game.starPop && game.starPop.i === i ? easeOutBack(clamp01(game.starPop.t / 0.4)) : 1;
+      const size = (on ? 50 : 40) * (game.starPop && game.starPop.i === i ? 0.6 + 0.4 * pop + 0.4 * (1 - clamp01(game.starPop.t / 0.6)) : 1);
+      txt(g, '★', sx, by + 11, { size, color: on ? '#ffd24a' : 'rgba(255,255,255,.35)', stroke: 6, glow: on ? '#ffb020' : null, w: 900 });
+    });
+  }
+
+  if (court.combo >= 2) {
+    const fire = court.fire, cy = y + (game.kind === 'stage' ? 200 : 140);
+    pill(g, x - 6, cy, fire ? 300 : 210, 58, fire ? 'rgba(255,90,20,.9)' : 'rgba(255,255,255,.14)');
+    txt(g, fire ? `🔥 火球 ×${court.combo}` : `连进 ×${court.combo}`, x + 14, cy + 29, { size: 34, align: 'left', color: '#fff', w: 800 });
+  }
+}
+
+/** 顶部中间：倒计时（最后 10 秒变红并跳动），或者剩余球数。 */
+function drawClock(g) {
+  const timed = game.kind === 'challenge' || game.stage.mode === 'time';
+  const cx = W / 2 + 120, cy = 150;
+  if (timed) {
+    const t = game.time, warn = t < 10 && game.state === 'play';
+    const pulse = warn ? 1 + 0.06 * Math.max(0, Math.sin(app.clock * 12)) : 1;
+    g.save();
+    g.translate(cx, cy);
+    g.scale(pulse, pulse);
+    pill(g, -130, -46, 260, 92, warn ? 'rgba(229,36,59,.92)' : 'rgba(10,16,30,.75)', 'rgba(255,255,255,.25)');
+    txt(g, `⏱ ${t.toFixed(1)}`, 0, 2, { size: 52, color: '#fff', w: 900 });
+    g.restore();
+  } else {
+    const left = Math.max(0, game.ballsLeft), warn = left <= 2 && game.state === 'play';
+    pill(g, cx - 130, cy - 46, 260, 92, warn ? 'rgba(229,36,59,.85)' : 'rgba(10,16,30,.75)', 'rgba(255,255,255,.25)');
+    txt(g, `🏀 ×${left}`, cx, cy + 2, { size: 52, color: '#fff', w: 900 });
+    if (game.stage.mode === 'rack') {
+      const S = game.stage, name = SPOTS[S.spots[game.spotIndex]].name;
+      txt(g, `${name} · 第 ${game.spotIndex + 1}/${S.spots.length} 点`, cx, cy + 74, { size: 30, color: 'rgba(255,255,255,.85)', w: 800, stroke: 6 });
+    }
+  }
 }
 
 /** 风：流动的箭头表示方向，› 的个数表示强度。 */
 function drawWind(g) {
-  const cx = W / 2, cy = 265, dir = Math.sign(app.wind);
+  const cx = W / 2, cy = 330, dir = Math.sign(app.wind);
   const strength = Math.round(Math.abs(app.wind) / WIND * 3);
   pill(g, cx - 170, cy - 38, 340, 76, 'rgba(10,20,40,.6)', 'rgba(127,211,255,.6)');
   txt(g, '风', cx - 110 * dir, cy, { size: 38, color: '#7fd3ff', w: 800 });
@@ -1625,7 +1953,7 @@ function drawWind(g) {
 }
 
 function drawLevelBanner(g) {
-  const b = game.banner, L = LEVELS[b.i];
+  const b = game.banner, L = CHALLENGE[b.i];
   const scale = easeOutBack(clamp01(b.t / 0.35)), alpha = 1 - clamp01((b.t - 1.7) / 0.5);
   g.save();
   g.globalAlpha = alpha;
@@ -1638,7 +1966,23 @@ function drawLevelBanner(g) {
   g.restore();
 }
 
-/** 开局前 8 秒、还没投过时：往上滑的动画箭头。 */
+/** 轮转关换点时的大字。 */
+function drawSpotBanner(g) {
+  const b = game.spotBanner, S = game.stage, spot = SPOTS[S.spots[game.spotIndex]];
+  const scale = easeOutBack(clamp01(b.t / 0.35)), alpha = 1 - clamp01((b.t - 1.5) / 0.5);
+  const three = Math.hypot(spot.x - HOOP0.x, spot.z - HOOP0.z) >= THREE_PT;
+  g.save();
+  g.globalAlpha = alpha;
+  g.translate(W / 2, 640);
+  g.scale(scale, scale);
+  pill(g, -150, -125, 300, 64, three ? '#7b5cff' : '#ff7a2f');
+  txt(g, `第 ${game.spotIndex + 1} / ${S.spots.length} 个点`, 0, -92, { size: 34, color: '#fff', w: 900 });
+  txt(g, spot.name, 0, 0, { size: 96, color: '#fff', w: 900, stroke: 14 });
+  txt(g, three ? '三分 · 每球 3 分' : '每球 2 分', 0, 78, { size: 34, color: '#ffd24a', w: 800, stroke: 6 });
+  g.restore();
+}
+
+/** 教学关、还没投过时：往上滑的动画箭头。 */
 function drawFirstHint(g) {
   const alpha = 0.55 + 0.45 * Math.sin(app.clock * 4);
   const tipY = 1600 - 60 * ((app.clock * 0.8) % 1);
@@ -1669,7 +2013,7 @@ function drawAimGuide(g, d) {
   g.beginPath(); g.arc(d.x0, d.y0, r1, a0, a1); g.stroke();
   g.restore();
   const labelY = d.y0 - r1 - 34;
-  if (labelY > 330 && zone !== 0) {
+  if (labelY > 400 && zone !== 0) {
     txt(g, '滑到绿色区松手', d.x0, labelY, { size: 34, color: '#3dff8a', w: 800, stroke: 6, alpha: 0.85 });
   }
 
@@ -1690,7 +2034,8 @@ function drawAimGuide(g, d) {
   g.lineWidth = 6;
   g.beginPath(); g.arc(d.x, d.y, zone === 0 ? 50 : 44, 0, Math.PI * 2); g.fill(); g.stroke();
   g.restore();
-  if (zone === 0) txt(g, '松手！', d.x, d.y - 95, { size: 56, color: '#3dff8a', w: 900, stroke: 10 });
+  if (!app.canShoot()) txt(g, '等球落地', d.x, d.y - 95, { size: 44, color: '#fff', w: 900, stroke: 9 });
+  else if (zone === 0) txt(g, '松手！', d.x, d.y - 95, { size: 56, color: '#3dff8a', w: 900, stroke: 10 });
   else if (zone > 0) txt(g, '拉过头了', d.x, d.y - 95, { size: 44, color: '#ff6a5a', w: 900, stroke: 9 });
 }
 
@@ -1698,7 +2043,7 @@ function drawAimGuide(g, d) {
 function drawPowerBar(g, d, info, color) {
   const barH = 300;
   const x = clamp(d.x + (d.x > W - 260 ? -150 : 90), 40, W - 70);
-  const y = clamp(d.y - barH / 2, 320, H - barH - 40);
+  const y = clamp(d.y - barH / 2, 420, H - barH - 40);
   const fill = clamp01(info.len / (L0 * 1.5));
   const zoneLo = (1 - app.sweet) / 1.5, zoneHi = (1 + app.sweet) / 1.5;
   box(g, x, y, 34, barH, 'rgba(8,14,28,.75)', 'rgba(255,255,255,.35)', 17);
@@ -1723,15 +2068,16 @@ function drawMissTip(g) {
   g.restore();
 }
 
-/** “时间到！”，或者压哨进球时的“压哨绝杀！”。 */
+/** “时间到！”/“投完了”，或者压哨进球时的“压哨绝杀！”。 */
 function drawEnding(g) {
   if ((game.state === 'buzzer' || game.state === 'ending') && !app.freezeText) {
-    txt(g, '时间到！', W / 2, 520, { size: 120, color: '#fff', w: 900, stroke: 16 });
+    const timed = game.kind === 'challenge' || game.stage.mode === 'time';
+    txt(g, timed ? '时间到！' : '投完了！', W / 2, 620, { size: 120, color: '#fff', w: 900, stroke: 16 });
   }
   if (app.freezeText) {
     const scale = easeOutBack(clamp01(app.freezeText.t / 0.4));
     g.save();
-    g.translate(W / 2, 520);
+    g.translate(W / 2, 620);
     g.rotate(-0.06);
     g.scale(scale, scale);
     txt(g, '压哨绝杀！', 0, 0, { size: 150, color: '#ffd24a', w: 900, stroke: 18, glow: '#ff7a2f' });
@@ -1739,7 +2085,219 @@ function drawEnding(g) {
   }
 }
 
-// ═════════════════════════ 10. 输入和主循环 ═════════════════════════
+// ═════════════════════════ 10. 页面 ═════════════════════════
+
+const stageUnlocked = i => i === 0 || (save.get('stars')[i - 1] || 0) > 0;
+const totalStars = () => save.get('stars').reduce((a, b) => a + (b || 0), 0);
+/** 第一个还没过的关；全过了就是最后一关。 */
+const nextStage = () => { const i = STAGES.findIndex((_, k) => !(save.get('stars')[k] > 0)); return i < 0 ? STAGES.length - 1 : i; };
+
+function setCoins(n, bump = false) {
+  for (const el of document.querySelectorAll('.coins .n')) el.textContent = n;
+  if (bump) for (const el of document.querySelectorAll('.coins')) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+}
+
+function addCoins(n) {
+  save.set('coins', save.get('coins') + n);
+}
+
+function go(id) {
+  Sound.ui();
+  if (id === 'home') renderHome();
+  if (id === 'levels') renderLevels(app.chapter ?? STAGES[nextStage()].chapter);
+  if (id === 'shop') renderShop();
+  if (id === 'settings') renderSettings();
+  showScreen(id);
+}
+
+function renderHome() {
+  setCoins(save.get('coins'));
+  document.querySelector('#home .ball-hero').style.background = `url(${swatchURL(skinById(save.get('skin')))}) center/200% 100%`;
+  const n = nextStage();
+  $('playSub').textContent = `第 ${n + 1} 关 · ${STAGES[n].name} · ★ ${totalStars()}/${STAGES.length * 3}`;
+  $('challengeBest').textContent = `最高 ${save.get('challengeBest')}`;
+  $('shopSub').textContent = `${save.get('skins').length}/${SKINS.length} 款`;
+  $('dailyBtn').classList.toggle('glow', save.get('daily').last !== today());
+  $('dailyBtn').innerHTML = save.get('daily').last !== today() ? '🎁<span class="badge" style="top:-1cqw;right:-1cqw">1</span>' : '🎁';
+  $('dailyBtn').style.position = 'relative';
+}
+
+function renderLevels(ch) {
+  app.chapter = ch;
+  setCoins(save.get('coins'));
+  const tabs = $('chapterTabs');
+  tabs.innerHTML = CHAPTERS.map((c, i) =>
+    `<button class="${i === ch ? 'on' : ''} ${stageUnlocked(i * 10) ? '' : 'locked'}" data-ch="${i}">${stageUnlocked(i * 10) ? '' : '🔒 '}${c.name}</button>`).join('');
+  const got = save.get('stars').slice(ch * 10, ch * 10 + 10).reduce((a, b) => a + (b || 0), 0);
+  $('chapterInfo').innerHTML = `${CHAPTERS[ch].en} · 本章 <b>★ ${got}/30</b>`;
+  const next = nextStage();
+  $('levelGrid').innerHTML = STAGES.slice(ch * 10, ch * 10 + 10).map(s => {
+    const open = stageUnlocked(s.index), st = save.get('stars')[s.index] || 0;
+    return `<button class="lvl ${open ? '' : 'locked'} ${s.index === next && open ? 'next' : ''} ${s.boss ? 'boss' : ''}" data-stage="${s.index}" aria-label="第 ${s.index + 1} 关 ${s.name}">
+      <b>${open ? s.index + 1 : '🔒'}</b><span class="stars">${open ? starsHTML(st) : ''}</span></button>`;
+  }).join('');
+}
+
+/** 关卡说明：目标、三档星级、特殊规则。 */
+function openBrief(i) {
+  const S = STAGES[i];
+  app.briefStage = S;
+  $('briefNum').textContent = `第 ${S.chapter + 1} 章 ${CHAPTERS[S.chapter].name} · 第 ${i + 1} 关`;
+  $('briefName').textContent = S.name + (S.boss ? ' 👑' : '');
+  const goal = S.mode === 'time' ? `${S.time} 秒内尽量多得分` : S.mode === 'rack' ? `${S.spots.length} 个点各投 ${S.balls} 球` : `${S.balls} 球内尽量多得分`;
+  $('briefGoal').textContent = goal + ` · 拿到 ${S.stars[0]} 分过关`;
+  const best = save.get('bestScore')[i] || 0;
+  $('briefStars').innerHTML = S.stars.map((s, k) =>
+    `<li><span class="stars">${starsHTML(k + 1)}</span>${s} 分</li>`).join('') +
+    (best ? `<li style="color:var(--dim);font-size:3.4cqw">最高 ${best} 分</li>` : '');
+  const mods = [];
+  if (S.spots.some(k => Math.hypot(SPOTS[k].x - HOOP0.x, SPOTS[k].z - HOOP0.z) >= THREE_PT)) mods.push('🎯 三分');
+  if (S.amp) mods.push(S.spd > 1.2 ? '↔️ 快速移动篮筐' : '↔️ 移动篮筐');
+  if (S.wind) mods.push(S.wind > 0.7 ? '🌪 强风' : '💨 风');
+  if (S.small) mods.push('⭕ 小篮筐');
+  if (S.money || S.mode === 'rack') mods.push('💰 金球');
+  if (S.swish) mods.push('✨ 只算空心');
+  if (!mods.length) mods.push('🏀 基础练习');
+  $('briefMods').innerHTML = mods.map(m => `<span>${m}</span>`).join('');
+  $('briefTip').textContent = S.tip || '';
+  Sound.ui();
+  showScreen('brief');
+}
+
+/** 结算：星星逐个弹出、金币数字往上涨。 */
+async function showResult() {
+  const court = app.court, score = court.score;
+  const $t = $('resTitle'), starsEl = $('resStars').children;
+  let coins = 0, stars = 0, newBest = false, first = false;
+
+  if (game.kind === 'stage') {
+    const S = game.stage, i = S.index;
+    stars = S.stars.filter(s => score >= s).length;
+    const prevStars = save.get('stars')[i] || 0;
+    first = prevStars === 0 && stars > 0;
+    newBest = score > (save.get('bestScore')[i] || 0);
+    coins = Math.round(score * (prevStars ? 0.5 : 1)) + Math.max(0, stars - prevStars) * 30;
+    save.update(d => {
+      d.stars[i] = Math.max(prevStars, stars);
+      d.bestScore[i] = Math.max(d.bestScore[i] || 0, score);
+      d.seenTutorial = true;
+    });
+    $t.textContent = stars ? (stars === 3 ? '完美！' : '过关！') : '差一点！';
+    $t.className = 'result-title ' + (stars ? 'win' : 'lose');
+    $('resSub').textContent = stars ? `第 ${i + 1} 关 · ${S.name}` : `还差 ${S.stars[0] - score} 分过关`;
+    $('nextBtn').hidden = !stars || i >= STAGES.length - 1;
+    $('resStars').hidden = false;
+    $('menuBtn').textContent = '关卡';
+  } else {
+    const prev = save.get('challengeBest');
+    newBest = score > prev;
+    if (newBest) save.set('challengeBest', score);
+    coins = Math.round(score / 2);
+    $t.textContent = newBest && score ? '新纪录！' : '时间到';
+    $t.className = 'result-title ' + (newBest ? 'win' : 'lose');
+    $('resSub').textContent = `最高 ${Math.max(prev, score)} 分`;
+    $('nextBtn').hidden = true;
+    $('resStars').hidden = true;
+    $('menuBtn').textContent = '首页';
+  }
+  addCoins(coins);
+  app.lastCoins = coins;
+  $('resBest').classList.toggle('on', newBest && game.kind === 'stage' && score > 0);
+  $('stMakes').textContent = `${game.makes}/${game.shots}`;
+  $('stSwish').textContent = game.swishes;
+  $('stCombo').textContent = game.bestCombo;
+  $('resScore').textContent = '0';
+  $('resCoins').textContent = '0';
+  $('adBtn').hidden = !Ads.available || coins <= 0;
+  for (const s of starsEl) s.className = 'star' + (s.classList.contains('mid') ? ' mid' : '');
+  audio.duck(0.35, 2.5);
+  showScreen('result');
+
+  await sleep(350);
+  await countUp($('resScore'), 0, score, 600);
+  if (game.kind === 'stage') {
+    const order = [0, 1, 2];
+    for (const k of order) {
+      await sleep(260);
+      const el = starsEl[k];
+      if (k < stars) { el.classList.add('pop'); Sound.star(k); Haptics.hit(); }
+      else el.classList.add('empty');
+    }
+    if (stars === 3) Sound.cheer(0.9);
+    else if (!stars) Sound.crowdOh();
+  } else if (newBest && score) Sound.cheer(0.9);
+  await sleep(200);
+  Sound.coin();
+  await countUp($('resCoins'), 0, coins, 500);
+  setCoins(save.get('coins'), true);
+}
+
+/** 商店：买、换皮肤。 */
+function renderShop() {
+  setCoins(save.get('coins'));
+  const owned = save.get('skins'), cur = save.get('skin');
+  $('shopGrid').innerHTML = SKINS.map(s => {
+    const have = owned.includes(s.id), on = s.id === cur;
+    const url = swatchURL(s);
+    return `<button class="item ${on ? 'equipped' : ''} ${have ? '' : 'locked'}" data-skin="${s.id}">
+      <span class="swatch" style="background:url(${url}) center/200% 100%"></span>
+      <span class="name">${s.name}</span>
+      ${on ? '<span class="state">使用中</span>' : have ? '<span class="state" style="color:var(--dim)">点击使用</span>'
+        : `<span class="price"><span class="coin">¥</span>${s.price}</span>`}
+    </button>`;
+  }).join('');
+}
+
+const swatchCache = {};
+function swatchURL(s) {
+  return swatchCache[s.id] ||= ballCanvas(s, 256).toDataURL('image/png');
+}
+
+function buySkin(id) {
+  const s = skinById(id), owned = save.get('skins');
+  if (owned.includes(id)) {
+    save.set('skin', id);
+    Sound.ui();
+  } else if (save.get('coins') >= s.price) {
+    save.update(d => { d.coins -= s.price; d.skins.push(id); d.skin = id; });
+    Sound.money();
+    Haptics.hit();
+    toast(`获得「${s.name}」皮肤！`);
+    setCoins(save.get('coins'), true);
+  } else {
+    Sound.crowdOh();
+    toast(`金币不够，还差 ${s.price - save.get('coins')}`);
+    return;
+  }
+  app.court.setSkin(s);
+  renderShop();
+}
+
+function renderSettings() {
+  $('swMusic').classList.toggle('on', save.get('music'));
+  $('swSfx').classList.toggle('on', save.get('sfx'));
+  $('swHaptic').classList.toggle('on', save.get('haptics'));
+  $('resetBtn').textContent = '清除存档';
+  app.resetArm = false;
+}
+
+/** 每日奖励：连续登录天数越多奖励越多（最多 7 天封顶）。 */
+function claimDaily() {
+  const d = save.get('daily'), t = today();
+  if (d.last === t) { toast('今天的奖励已经领过了，明天再来'); return; }
+  const yesterday = new Date(Date.now() - 864e5);
+  const y = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
+  const streak = d.last === y ? Math.min(7, d.streak + 1) : 1;
+  const amount = 40 + streak * 20;
+  save.update(s => { s.daily = { last: t, streak }; s.coins += amount; });
+  Sound.money();
+  Haptics.hit();
+  toast(`每日奖励 第 ${streak} 天：+${amount} 金币`);
+  setCoins(save.get('coins'), true);
+  renderHome();
+}
+
+// ═════════════════════════ 11. 输入和主循环 ═════════════════════════
 
 /** 页面坐标 → 1080×1920 逻辑坐标。 */
 function toCanvas(e) {
@@ -1775,31 +2333,79 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (game.state === 'paused') app.resume();
     else app.pause();
-  } else if ((e.code === 'Enter' || e.code === 'Space') && (game.state === 'menu' || game.state === 'over')) {
-    e.preventDefault();
-    app.start();
   }
 });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { app.pause(); audio.suspend(); } else audio.resume();
+});
 
-chrome({
-  onMute: m => Sound.setMuted(m),
-  onPause: () => app.pause(),
-  canPause: () => game.state === 'play' || game.state === 'buzzer',
+// 第一次点页面任何地方就解锁音频、开背景音乐
+document.addEventListener('pointerdown', () => { Sound.init(); audio.startMusic(); }, { once: true });
+
+// ── 按钮 ──
+const on = (id, fn) => $(id).addEventListener('click', fn);
+for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', () => go(b.dataset.back));
+on('playBtn', () => go('levels'));
+on('challengeBtn', () => app.start('challenge'));
+on('shopBtn', () => go('shop'));
+on('settingsBtn', () => go('settings'));
+on('dailyBtn', claimDaily);
+on('pauseBtn', () => app.pause());
+on('resumeBtn', () => app.resume());
+on('restartBtn', () => app.start(game.kind, game.stage));
+on('quitBtn', () => { game.state = 'idle'; app.court.reset(); go(game.kind === 'stage' ? 'levels' : 'home'); });
+on('briefGo', () => app.start('stage', app.briefStage));
+on('retryBtn', () => (game.kind === 'stage' ? openBrief(game.stage.index) : app.start('challenge')));
+on('nextBtn', () => openBrief(game.stage.index + 1));
+on('menuBtn', () => { game.state = 'idle'; go(game.kind === 'stage' ? 'levels' : 'home'); });
+on('adBtn', async () => {
+  $('adBtn').disabled = true;
+  if (await Ads.rewarded()) {
+    addCoins(app.lastCoins);
+    $('resCoins').textContent = app.lastCoins * 2;
+    setCoins(save.get('coins'), true);
+    Sound.money();
+    $('adBtn').hidden = true;
+  }
+  $('adBtn').disabled = false;
 });
-document.getElementById('startBtn').addEventListener('click', () => app.start());
-document.getElementById('againBtn').addEventListener('click', () => app.start());
-document.getElementById('resumeBtn').addEventListener('click', () => app.resume());
-document.getElementById('quitBtn').addEventListener('click', () => {
-  game.state = 'menu';
-  app.court.reset();
-  show('menu');
+$('chapterTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-ch]');
+  if (!b) return;
+  if (!stageUnlocked(+b.dataset.ch * 10)) { toast('先通过上一章的最后一关'); return; }
+  Sound.ui();
+  renderLevels(+b.dataset.ch);
 });
-document.getElementById('bestMenu').textContent = best.get('basketball');
-show('menu');
+$('levelGrid').addEventListener('click', e => {
+  const b = e.target.closest('[data-stage]');
+  if (b) openBrief(+b.dataset.stage);
+});
+$('shopGrid').addEventListener('click', e => {
+  const b = e.target.closest('[data-skin]');
+  if (b) buySkin(b.dataset.skin);
+});
+const toggle = (id, key, apply) => on(id, () => {
+  save.set(key, !save.get(key));
+  apply(save.get(key));
+  renderSettings();
+  Sound.ui();
+});
+toggle('swMusic', 'music', v => { audio.setMusic(v); if (v) audio.startMusic(); });
+toggle('swSfx', 'sfx', v => audio.setSfx(v));
+toggle('swHaptic', 'haptics', v => { Haptics.on = v; Haptics.hit(); });
+on('resetBtn', () => {
+  if (!app.resetArm) { app.resetArm = true; $('resetBtn').textContent = '再点一次确认清除'; return; }
+  try { localStorage.removeItem(save.key); } catch {}
+  location.reload();
+});
 
 app.init();
 window.app = app;   // 方便在控制台里调试、调参
 window.game = game;
+window.STAGES = STAGES;
+renderHome();
+showScreen('home');
+$('loading').classList.add('done');
 
 let last = performance.now();
 function frame(now) {
